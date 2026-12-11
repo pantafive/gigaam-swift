@@ -30,9 +30,18 @@ struct RealModelTests {
         let transcriber = try await RealModels.transcriber(model.identifier)
 
         let samples = try RealModels.joined()
-        let transcript = try await transcriber.transcribe(samples: samples, sampleRate: 16_000, style: model.style)
+        let progress = ProgressLog()
+        let transcript = try await transcriber.transcribe(
+            samples: samples,
+            sampleRate: 16_000,
+            style: model.style,
+            progress: progress.record,
+        )
 
         #expect(transcript.segments.map(\.text) == reference.joined.map(\.text), "\(model) texts")
+        let values = progress.values
+        #expect(zip(values, values.dropFirst()).allSatisfy { $0 < $1 } && values.last == 1, "\(model) progress")
+        #expect(values.filter { $0 > 0.05 }.count == transcript.segments.count, "\(model) progress")
         for (segment, expected) in zip(transcript.segments, reference.joined) {
             #expect(abs(segment.start - expected.start) <= RealModels.timeTolerance, "\(model) \(segment)")
             #expect(abs(segment.end - expected.end) <= RealModels.timeTolerance, "\(model) \(segment)")
@@ -230,4 +239,18 @@ enum RealModels {
 /// The keys of a model's reference, for ``RealModels/Model`` with an optional streaming reference.
 private enum ModelKey: String, CodingKey {
     case clips, joined, streaming
+}
+
+/// Collects progress reports, which arrive on the transcriber's queue.
+private final class ProgressLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reports: [Double] = []
+
+    var values: [Double] {
+        lock.withLock { reports }
+    }
+
+    func record(_ progress: TranscriptionProgress) {
+        lock.withLock { reports.append(progress.fractionCompleted) }
+    }
 }

@@ -96,6 +96,12 @@ is cut where the VAD is least sure of speech, as in the reference, and that cut 
 alternatives were rejecting long audio like the reference, which pushes segmentation into every app, and fixed
 30-second windows with overlap, which need heuristic word merging at borders and recognize silence.
 
+**Progress.** `transcribe(…, progress:)` reports one `fractionCompleted` that only grows and ends at exactly 1.
+Recognition fills it in proportion to recognized segment duration. The VAD pass fills a fixed first 5%: it costs
+about 0.8 s per five minutes of audio against about 30 s of recognition with v4 RNN-T, yet without its own reports
+a bar would stand still for about 10 s per hour of audio. Separate completed and total durations were rejected:
+the recognized total is unknown until the VAD finishes, so a bar built on them would jump back.
+
 **Model source.** `ModelStore` downloads with `URLSession` from Hugging Face. The library pins each model to a
 repository revision and the SHA-256 digest of every file, so one library version always runs the same weights.
 A downloader with pinning and digest checks is about 200 lines; depending on swift-transformers or

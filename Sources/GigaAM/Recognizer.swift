@@ -116,7 +116,6 @@ package struct Recognizer {
             guard duration > options.maximumDuration else {
                 return duration > 0 ? [0..<duration] : []
             }
-            reporter.planDetection(of: duration)
             return try await detectSegments(
                 input,
                 within: nil,
@@ -125,7 +124,6 @@ package struct Recognizer {
                 isolation: isolation,
             )
         case .voiceActivity(let options):
-            reporter.planDetection(of: try input.reader().duration)
             return try await detectSegments(
                 input,
                 within: nil,
@@ -162,6 +160,9 @@ package struct Recognizer {
     }
 
     /// The segments that the voice activity detector finds in the audio or in `range` of it.
+    ///
+    /// Detection over the whole audio announces its duration to `reporter`; for ranges the caller announces their
+    /// total in advance.
     private func detectSegments(
         _ input: AudioInput,
         within range: Range<Double>?,
@@ -170,6 +171,9 @@ package struct Recognizer {
         isolation: isolated (any Actor)?,
     ) async throws(GigaAMError) -> [Range<Double>] {
         let reader = try input.reader()
+        if range == nil {
+            reporter.planDetection(of: reader.duration)
+        }
         let first = range.map { Self.sampleIndex($0.lowerBound) } ?? 0
         let limit = range.map { Self.sampleIndex($0.upperBound) } ?? Int.max
         var probabilities: [Float] = []

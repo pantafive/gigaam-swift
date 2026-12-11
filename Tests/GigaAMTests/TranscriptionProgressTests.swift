@@ -37,7 +37,7 @@ struct TranscriptionProgressTests {
         let values = log.values
         Self.expectGrowingToOne(values)
         #expect(values.contains { $0 > 0 && $0 <= ProgressReporter.detectionShare })
-        #expect(values.filter { $0 > ProgressReporter.detectionShare }.count == transcript.segments.count)
+        #expect(values.filter { $0 > ProgressReporter.detectionShare }.count == max(transcript.segments.count, 1))
     }
 
     @Test

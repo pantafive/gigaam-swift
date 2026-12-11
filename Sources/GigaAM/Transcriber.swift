@@ -90,8 +90,9 @@ public actor Transcriber {
     ///   - style: The text style to produce; `nil` selects formatted text when the model has it.
     ///   - segmentation: How to split the audio into segments; by default one segment for audio of up to
     ///     30 seconds and pauses found by voice activity detection for longer audio.
-    ///   - progress: Called on the transcriber's queue each time the complete share of the work grows; the last
-    ///     call reports 1 just before the transcript returns. No call follows an error.
+    ///   - progress: Called on the transcriber's queue, which waits for it to return, each time the complete
+    ///     share of the work grows; the last call reports 1 just before the transcript returns. No call follows
+    ///     an error.
     /// - Returns: The recognized speech segments with timed words.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/unreadableAudio`` when the file cannot be decoded,
     ///   or ``GigaAMError/Code/unsupportedStyle`` when the model cannot produce `style`.
@@ -120,8 +121,9 @@ public actor Transcriber {
     ///   - style: The text style to produce; `nil` selects formatted text when the model has it.
     ///   - segmentation: How to split the audio into segments; by default one segment for audio of up to
     ///     30 seconds and pauses found by voice activity detection for longer audio.
-    ///   - progress: Called on the transcriber's queue each time the complete share of the work grows; the last
-    ///     call reports 1 just before the transcript returns. No call follows an error.
+    ///   - progress: Called on the transcriber's queue, which waits for it to return, each time the complete
+    ///     share of the work grows; the last call reports 1 just before the transcript returns. No call follows
+    ///     an error.
     /// - Returns: The recognized speech segments with timed words.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/unreadableAudio`` when the buffer format cannot be
     ///   converted, or ``GigaAMError/Code/unsupportedStyle`` when the model cannot produce `style`.
@@ -147,8 +149,9 @@ public actor Transcriber {
     ///   - style: The text style to produce; `nil` selects formatted text when the model has it.
     ///   - segmentation: How to split the audio into segments; by default one segment for audio of up to
     ///     30 seconds and pauses found by voice activity detection for longer audio.
-    ///   - progress: Called on the transcriber's queue each time the complete share of the work grows; the last
-    ///     call reports 1 just before the transcript returns. No call follows an error.
+    ///   - progress: Called on the transcriber's queue, which waits for it to return, each time the complete
+    ///     share of the work grows; the last call reports 1 just before the transcript returns. No call follows
+    ///     an error.
     /// - Returns: The recognized speech segments with timed words.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/unreadableAudio`` when `sampleRate` is not a positive
     ///   finite number, or ``GigaAMError/Code/unsupportedStyle`` when the model cannot produce `style`.
