@@ -1,7 +1,8 @@
 import CryptoKit
 import Foundation
-import GigaAM
 import Testing
+
+@testable import GigaAM
 
 /// Downloads through a stubbed network that serves files from `StubServer`.
 @Suite(.serialized, .timeLimit(.minutes(1)))
@@ -231,18 +232,24 @@ struct ModelStoreTests {
         #expect(store.downloader.isDownloaded(release))
     }
 
-    /// Until the weights are published no revision is pinned, so the store keeps everything.
+    /// The store deletes other revisions of catalog models only: a directory of a model it does not know may belong
+    /// to another app or library version.
     @Test
-    func removingOtherRevisionsOfUnpublishedModelsKeepsTheStore() async throws {
+    func removingAllOtherRevisionsKeepsThePinnedOnesAndUnknownModels() async throws {
         let store = try TemporaryStore()
         let release = try StubServer.shared.publish(TinyRelease.files)
         try await store.downloader.download(release) { _ in }
-        let other = store.downloader.directory.appending(path: "v4-rnnt/older")
-        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let pinned = try #require(GigaAMModel.v4RNNT.release)
+        let kept = store.downloader.url(of: pinned)
+        let older = kept.deletingLastPathComponent().appending(path: "older")
+        for revision in [kept, older] {
+            try FileManager.default.createDirectory(at: revision, withIntermediateDirectories: true)
+        }
 
         try ModelStore(directory: store.downloader.directory).removeOtherRevisions()
 
-        #expect(FileManager.default.fileExists(atPath: other.path))
+        #expect(FileManager.default.fileExists(atPath: kept.path))
+        #expect(!FileManager.default.fileExists(atPath: older.path))
         #expect(store.downloader.isDownloaded(release))
     }
 
@@ -262,13 +269,10 @@ struct ModelStoreTests {
     }
 
     @Test
-    func unpublishedModelsAreNeitherDownloadedNorDownloadable() async throws {
+    func aModelTheStoreLacksIsNotDownloaded() async throws {
         let store = ModelStore(directory: try TemporaryStore().downloader.directory)
 
         #expect(!store.isDownloaded(.v3RNNT))
-        await #expect { try await store.download(.v3RNNT) } throws: { error in
-            (error as? GigaAMError)?.code == .downloadFailed
-        }
         await #expect { try await Transcriber(model: .v3RNNT, store: store) } throws: { error in
             (error as? GigaAMError)?.code == .modelNotDownloaded
         }

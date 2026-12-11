@@ -3,13 +3,19 @@ import Testing
 
 @testable import GigaAM
 
-/// Checks the releases the library pins; the catalog is empty until the converted weights are published, so the rules
-/// are tested on releases that break one rule each.
+/// Checks the releases the library pins, and the rules themselves on releases that break one rule each.
 struct CatalogRulesTests {
     @Test
     func everyPinnedReleaseFollowsTheRules() {
         for (key, release) in ModelCatalog.releases {
             #expect(CatalogRules.problems(of: release, key: key).isEmpty, "\(key)")
+        }
+    }
+
+    @Test
+    func everyModelHasARelease() {
+        for model in GigaAMModel.allCases {
+            #expect(model.release != nil, "\(model)")
         }
     }
 

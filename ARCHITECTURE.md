@@ -243,8 +243,8 @@ took, in float32, a few at a time, so a file that cannot be read fails loading i
 the first recognition, and each file tensor is freed once converted: loading v4 RNN-T peaks at about 920 MB.
 
 The ai-sage repositories cannot be read directly: v3 ships a pickled PyTorch checkpoint, and both versions use
-PyTorch tensor layouts and SentencePiece model files. Converted models are published on Hugging Face under the
-project owner's account, each with the GigaAM MIT license from the pinned `gigaam` package; the catalog in the
+PyTorch tensor layouts and SentencePiece model files. Converted models are published on Hugging Face, one repository per model,
+`pantafive/gigaam-<identifier>-mlx`, each with the GigaAM MIT license from the pinned `gigaam` package; the catalog in the
 library pins their revisions and digests. The converter writes each model directory under a temporary name and
 renames it into place, finishes a killed run's leftovers when it starts, and refuses a symbolic link in place of a
 model directory. It rebuilds `catalog.json` from every model directory on disk, with its format version, so the
@@ -264,8 +264,9 @@ or endless body cannot fill the disk. Files and directories are flushed with `F_
 power loss, a revision directory never holds data that did not reach the disk. A failed or cancelled download deletes
 its temporary directory and the next one starts from zero; a download also deletes temporary directories that
 nothing wrote for an hour, which killed processes left. When two downloads of one revision race, the second rename fails onto
-the complete directory of the first, and that counts as success. Until the weights are published the catalog pins
-no release: the store reports every model as not downloaded and `download` throws `downloadFailed`.
+the complete directory of the first, and that counts as success. A model
+without a pinned release is reported as not downloaded, and `download` throws `downloadFailed`; a tier 1 test
+requires a release for every catalog model.
 
 Every tensor keeps the dtype of its checkpoint: the ai-sage checkpoints store the encoders in float16 and the heads,
 the feature buffers and the VAD in float32, so the conversion loses nothing. `gigaam-convert` downloads each
@@ -324,9 +325,10 @@ Two tiers keep the pull request job fast without skipping tests:
 2. `GigaAMModelTests`, with the real weights: each model, in each style it has, transcribes the speech clips whole
    and the clips joined by pauses through the VAD, and must give the texts, words, segment bounds and times of the
    reference `transcribe` and `transcribe_longform` (`gigaam-reference` writes them). The tests read the models
-   that `gigaam-convert` wrote from `GIGAAM_MODELS` and fail without it, as does a model missing from that
-   directory, so a run that lost the variable cannot pass; tier 1 runs pass `-skip-testing:GigaAMModelTests`. Once the weights are published, the CI job downloads them through `ModelStore`, on pushes to `main` and
-   on manual dispatch, with the weights cached.
+   that `gigaam-convert` wrote from `GIGAAM_MODELS`, or download the pinned releases through `ModelStore` into
+   `GIGAAM_MODEL_STORE`, and fail without either, as does a model missing from that directory, so a run that lost
+   the variable cannot pass; tier 1 runs pass `-skip-testing:GigaAMModelTests`. The `models` job downloads them,
+   on pushes to `main` and on manual dispatch, with the store cached.
 
 Tolerances live in one table in the tests, each with the reason for its size. Log-mel features match within 2e-3
 in bands at most 60 dB below their frame's loudest band, within 3e-2 down to 100 dB, and within 1e-4 as power
@@ -403,8 +405,8 @@ CI on GitHub Actions:
 - `macos-lowest` on `macos-26`: tier 1 with mlx-swift pinned to the lower bound 0.31.3 by
   `.github/mlx-swift-lowest/Package.resolved`, on pushes to `main`, weekly and on manual dispatch. It is not part of
   `ci-ok`.
-- `models` (from phase 4, once converted weights are published) on `macos-26`: tier 2 tests on pushes to `main` and
-  on manual dispatch.
+- `models` on `macos-26`: tier 2 tests on the published weights, downloaded through `ModelStore`, on pushes to
+  `main` and on manual dispatch. It is not part of `ci-ok`.
 - `tools` on `ubuntu-latest`: the Python tool tests with CPU-only PyTorch, then a fixture generation from the
   seeds pinned in `tools/`, uploaded as the `fixtures` artifact and compared with the pinned fixtures: tokens,
   frames and text must be identical, so fixtures generated on a Mac reproduce on Linux. Generated weights differ
@@ -445,4 +447,3 @@ successful run on the head commit counts as green; a queued or cancelled run doe
   device it finds; without one, tier 1 needs a self-hosted runner.
 - **Compute precision of v4.** Float16 compute is not measured; v4 CTC is already sensitive to float32 rounding
   (see the model format section).
-- **Hugging Face account.** Publishing converted weights needs the owner's account (phase 4).

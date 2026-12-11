@@ -149,6 +149,36 @@ jobs:
             -derivedDataPath DerivedData -parallel-testing-enabled NO \
             -onlyUsePackageVersionsFromResolvedFile -skip-testing:GigaAMModelTests
 
+  # Tier 2 on the published weights: the tests download the pinned releases through ModelStore, as an app does. The
+  # store is cached by the catalog, so a run downloads the models (about 2.8 GB) only after a catalog change.
+  models:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/fetch-fixtures.sh
+      - name: Metal toolchain
+        run: xcodebuild -showComponent MetalToolchain || xcodebuild -downloadComponent MetalToolchain
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: DerivedData
+          key: build-macos-26-models-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: build-macos-26-models-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/models
+          key: models-${{ hashFiles('Sources/GigaAM/Store/ModelCatalog.swift') }}
+      - name: Test
+        env:
+          TEST_RUNNER_GIGAAM_MODEL_STORE: ${{ runner.temp }}/models
+        run: |
+          xcodebuild test -scheme gigaam-swift -destination platform=macOS \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO \
+            -only-testing:GigaAMModelTests
+
   ci-ok:
     if: always()
     needs: [lint, tools, macos]

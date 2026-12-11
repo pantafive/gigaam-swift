@@ -5,15 +5,16 @@ import Testing
 
 /// The converted ai-sage models against the reference transcripts in `Fixtures/reference.json`.
 ///
-/// `GIGAAM_MODELS` names the directory that `gigaam-convert` wrote; `xcodebuild` passes it to the tests as
-/// `TEST_RUNNER_GIGAAM_MODELS`. Without it every test fails, so a run that lost the variable cannot pass having
+/// `GIGAAM_MODELS` names the directory that `gigaam-convert` wrote, or `GIGAAM_MODEL_STORE` a `ModelStore`
+/// directory that the tests download the pinned releases into; `xcodebuild` passes them to the tests with the
+/// `TEST_RUNNER_` prefix. Without either every test fails, so a run that lost the variable cannot pass having
 /// checked nothing; runs without the models skip the suite with `-skip-testing:GigaAMModelTests`.
 @Suite(.serialized)
 struct RealModelTests {
     @Test(arguments: RealModels.cases)
     func clipsMatchTheReference(_ model: RealModels.Case) async throws {
         let reference = try RealModels.reference(model)
-        let transcriber = try await Transcriber(contentsOf: try RealModels.url(model.identifier))
+        let transcriber = try await RealModels.transcriber(model.identifier)
         for (clip, expected) in reference.clips {
             let transcript = try await transcriber.transcribe(contentsOf: RealModels.audio(clip), style: model.style)
             let segment = try #require(transcript.segments.first, "\(model) \(clip)")
@@ -26,7 +27,7 @@ struct RealModelTests {
     @Test(arguments: RealModels.cases)
     func longAudioMatchesTheReferenceLongForm(_ model: RealModels.Case) async throws {
         let reference = try RealModels.reference(model)
-        let transcriber = try await Transcriber(contentsOf: try RealModels.url(model.identifier))
+        let transcriber = try await RealModels.transcriber(model.identifier)
 
         let samples = try RealModels.joined()
         let transcript = try await transcriber.transcribe(samples: samples, sampleRate: 16_000, style: model.style)
@@ -42,7 +43,7 @@ struct RealModelTests {
     @Test(arguments: RealModels.streamingCases)
     func streamsLikeTheReference(_ model: RealModels.Case) async throws {
         let reference = try RealModels.reference(model)
-        let transcriber = try await Transcriber(contentsOf: try RealModels.url(model.identifier))
+        let transcriber = try await RealModels.transcriber(model.identifier)
         let lookaheads = reference.streaming.keys.compactMap(Int.init).sorted()
         #expect(transcriber.streamingLookaheads == lookaheads.map { .milliseconds($0) }, "\(model) lookaheads")
         for lookahead in lookaheads {
@@ -113,6 +114,10 @@ enum RealModels {
 
     static let directory = ProcessInfo.processInfo.environment["GIGAAM_MODELS"].map { URL(filePath: $0) }
 
+    static let store = ProcessInfo.processInfo.environment["GIGAAM_MODEL_STORE"].map {
+        ModelStore(directory: URL(filePath: $0))
+    }
+
     struct Word: Decodable, Sendable {
         let text: String
         let start: Double
@@ -165,11 +170,17 @@ enum RealModels {
         let models: [String: [String: Model]]
     }
 
-    static func url(_ identifier: String) throws -> URL {
-        let url = try #require(directory, "Set GIGAAM_MODELS to the output directory of gigaam-convert")
-            .appending(path: identifier)
-        try #require(FileManager.default.fileExists(atPath: url.path), "\(identifier) is not in GIGAAM_MODELS")
-        return url
+    /// Loads a converted model from `GIGAAM_MODELS`, or downloads the pinned release into `GIGAAM_MODEL_STORE`.
+    static func transcriber(_ identifier: String) async throws -> Transcriber {
+        if let directory {
+            let url = directory.appending(path: identifier)
+            try #require(FileManager.default.fileExists(atPath: url.path), "\(identifier) is not in GIGAAM_MODELS")
+            return try await Transcriber(contentsOf: url)
+        }
+        let store = try #require(store, "Set GIGAAM_MODELS to the output of gigaam-convert or GIGAAM_MODEL_STORE")
+        let model = try #require(GigaAMModel(identifier: identifier), "\(identifier) is not a catalog model")
+        try await store.download(model)
+        return try await Transcriber(model: model, store: store)
     }
 
     static func reference() throws -> Reference {

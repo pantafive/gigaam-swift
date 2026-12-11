@@ -32,6 +32,8 @@ cd tools && uv run gigaam-convert --output <dir>  # convert the ai-sage checkpoi
 cd tools && uv run gigaam-reference           # reference transcripts of the real models for GigaAMModelTests
 TEST_RUNNER_GIGAAM_MODELS=<dir> xcodebuild test -scheme gigaam-swift -destination platform=macOS \
     -only-testing:GigaAMModelTests             # tier 2 on the models gigaam-convert wrote into <dir>
+TEST_RUNNER_GIGAAM_MODEL_STORE=<dir> xcodebuild test -scheme gigaam-swift -destination platform=macOS \
+    -only-testing:GigaAMModelTests             # tier 2 on the published releases, downloaded into <dir>
 pre-commit run --files <changed files>
 swift format --in-place <files>               # apply formatting
 ```
