@@ -28,6 +28,7 @@ phase that implements them. The surface:
 | `Transcriber` | An actor that holds one loaded model and recognizes files, PCM buffers and sample arrays. |
 | `Segmentation` | How audio is split into passes of at most 30 s: whole when short, at pauses found by voice activity detection, or at caller ranges. |
 | `Transcript` | Segments with text, start and end, and timed words. |
+| `TranscriptionProgress` | The complete share of a transcription, reported through an optional `progress` closure of `transcribe`. |
 | `TranscriptionStream` | Streaming recognition of live audio for v4 models; returns final words and a pending tail. |
 | `GigaAMError` | The one error type; a `code` to match and a `message` for logs. |
 
@@ -42,8 +43,9 @@ Rules that keep the surface stable:
   exhaustive. `TranscriptStyle` is a closed enum: the models have exactly two kinds of output.
 - Every throwing function uses typed throws `throws(GigaAMError)`. Cancellation is the code `cancelled`.
 - New options arrive as parameters with default values, so existing call sites keep compiling.
-- Value types that apps may build themselves (`Transcript`, `StreamingUpdate`, `DownloadProgress`, `GigaAMError`)
-  have public initializers, so apps can test their own handling of results and failures.
+- Value types that apps may build themselves (`Transcript`, `StreamingUpdate`, `DownloadProgress`,
+  `TranscriptionProgress`, `GigaAMError`) have public initializers, so apps can test their own handling of results
+  and failures.
 - `Transcript` and its nested types are `Codable` with synthesized keys, which makes the property names a stored
   format: apps keep transcripts on disk. A property added later is optional or decoded with a default, so stored
   transcripts keep decoding.
@@ -93,6 +95,12 @@ the output matches the reference long-form transcription. Speech that runs longe
 is cut where the VAD is least sure of speech, as in the reference, and that cut may split a word. The rejected
 alternatives were rejecting long audio like the reference, which pushes segmentation into every app, and fixed
 30-second windows with overlap, which need heuristic word merging at borders and recognize silence.
+
+**Progress.** `transcribe(…, progress:)` reports one `fractionCompleted` that only grows and ends at exactly 1.
+Recognition fills it in proportion to recognized segment duration. The VAD pass fills a fixed first 5%: it costs
+about 0.8 s per five minutes of audio against about 30 s of recognition with v4 RNN-T, yet without its own reports
+a bar would stand still for about 10 s per hour of audio. Separate completed and total durations were rejected:
+the recognized total is unknown until the VAD finishes, so a bar built on them would jump back.
 
 **Model source.** `ModelStore` downloads with `URLSession` from Hugging Face. The library pins each model to a
 repository revision and the SHA-256 digest of every file, so one library version always runs the same weights.

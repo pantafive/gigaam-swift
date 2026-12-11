@@ -4,14 +4,14 @@ Speech recognition with the [GigaAM](https://github.com/salute-developers/GigaAM
 Swift, built on [MLX](https://github.com/ml-explore/mlx-swift). Russian and English, word timestamps, recordings of
 any length and streaming recognition of live audio, with output identical to the reference implementation.
 
-> **Status:** 0.1.0. Until 1.0 a minor release may change the API and says so in [CHANGELOG.md](CHANGELOG.md);
+> **Status:** 0.2.0. Until 1.0 a minor release may change the API and says so in [CHANGELOG.md](CHANGELOG.md);
 > the design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Usage
 
 ```swift
 // Package.swift
-.package(url: "https://github.com/pantafive/gigaam-swift", from: "0.1.0")
+.package(url: "https://github.com/pantafive/gigaam-swift", from: "0.2.0")
 ```
 
 ```swift

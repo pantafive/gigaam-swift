@@ -37,7 +37,13 @@ struct LongFormTests {
 
         for (styleName, reference) in model.recordings.longForm {
             let style: TranscriptStyle = styleName == "formatted" ? .formatted : .raw
-            let transcript = try await recognizer.recognize(input, segments: segments, style: style)
+            var reporter = ProgressReporter { _ in }
+            let transcript = try await recognizer.recognize(
+                input,
+                segments: segments,
+                style: style,
+                reporter: &reporter,
+            )
 
             #expect(transcript.segments.count == reference.count)
             for (segment, expected) in zip(transcript.segments, reference) {

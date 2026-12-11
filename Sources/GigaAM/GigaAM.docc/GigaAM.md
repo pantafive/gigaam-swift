@@ -33,6 +33,7 @@ for word in transcript.words {
 - ``Transcriber``
 - ``Segmentation``
 - ``Transcript``
+- ``TranscriptionProgress``
 
 ### Recognizing live audio
 

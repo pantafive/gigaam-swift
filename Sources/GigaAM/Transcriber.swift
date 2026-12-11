@@ -22,7 +22,14 @@ public import Foundation
 /// of a recording.
 ///
 /// Recognition checks for task cancellation between segments and throws an error with code
-/// ``GigaAMError/Code/cancelled`` when the task is cancelled.
+/// ``GigaAMError/Code/cancelled`` when the task is cancelled. A `progress` closure shows how far a long recording
+/// has gone; hand its reports over to the main queue in order:
+///
+/// ```swift
+/// let transcript = try await transcriber.transcribe(contentsOf: recordingURL) { progress in
+///     DispatchQueue.main.async { viewModel.fractionCompleted = progress.fractionCompleted }
+/// }
+/// ```
 public actor Transcriber {
     /// The text styles this transcriber can produce.
     nonisolated public let styles: Set<TranscriptStyle>
@@ -83,6 +90,9 @@ public actor Transcriber {
     ///   - style: The text style to produce; `nil` selects formatted text when the model has it.
     ///   - segmentation: How to split the audio into segments; by default one segment for audio of up to
     ///     30 seconds and pauses found by voice activity detection for longer audio.
+    ///   - progress: Called on the transcriber's queue, which waits for it to return, each time the complete
+    ///     share of the work grows; the last call reports 1 just before the transcript returns. No call follows
+    ///     an error.
     /// - Returns: The recognized speech segments with timed words.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/unreadableAudio`` when the file cannot be decoded,
     ///   or ``GigaAMError/Code/unsupportedStyle`` when the model cannot produce `style`.
@@ -90,8 +100,14 @@ public actor Transcriber {
         contentsOf url: URL,
         style: TranscriptStyle? = nil,
         segmentation: Segmentation = .automatic(),
+        progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in },
     ) async throws(GigaAMError) -> Transcript {
-        try await recognizer.transcribe(.file(url), style: resolve(style), segmentation: segmentation)
+        try await recognizer.transcribe(
+            .file(url),
+            style: resolve(style),
+            segmentation: segmentation,
+            progress: progress,
+        )
     }
 
     /// Recognizes speech in a PCM buffer of any length, sample rate and channel count.
@@ -105,6 +121,9 @@ public actor Transcriber {
     ///   - style: The text style to produce; `nil` selects formatted text when the model has it.
     ///   - segmentation: How to split the audio into segments; by default one segment for audio of up to
     ///     30 seconds and pauses found by voice activity detection for longer audio.
+    ///   - progress: Called on the transcriber's queue, which waits for it to return, each time the complete
+    ///     share of the work grows; the last call reports 1 just before the transcript returns. No call follows
+    ///     an error.
     /// - Returns: The recognized speech segments with timed words.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/unreadableAudio`` when the buffer format cannot be
     ///   converted, or ``GigaAMError/Code/unsupportedStyle`` when the model cannot produce `style`.
@@ -112,8 +131,14 @@ public actor Transcriber {
         _ buffer: sending AVAudioPCMBuffer,
         style: TranscriptStyle? = nil,
         segmentation: Segmentation = .automatic(),
+        progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in },
     ) async throws(GigaAMError) -> Transcript {
-        try await recognizer.transcribe(.buffer(buffer), style: resolve(style), segmentation: segmentation)
+        try await recognizer.transcribe(
+            .buffer(buffer),
+            style: resolve(style),
+            segmentation: segmentation,
+            progress: progress,
+        )
     }
 
     /// Recognizes speech in mono floating-point samples of any length.
@@ -124,6 +149,9 @@ public actor Transcriber {
     ///   - style: The text style to produce; `nil` selects formatted text when the model has it.
     ///   - segmentation: How to split the audio into segments; by default one segment for audio of up to
     ///     30 seconds and pauses found by voice activity detection for longer audio.
+    ///   - progress: Called on the transcriber's queue, which waits for it to return, each time the complete
+    ///     share of the work grows; the last call reports 1 just before the transcript returns. No call follows
+    ///     an error.
     /// - Returns: The recognized speech segments with timed words.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/unreadableAudio`` when `sampleRate` is not a positive
     ///   finite number, or ``GigaAMError/Code/unsupportedStyle`` when the model cannot produce `style`.
@@ -132,9 +160,15 @@ public actor Transcriber {
         sampleRate: Double,
         style: TranscriptStyle? = nil,
         segmentation: Segmentation = .automatic(),
+        progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in },
     ) async throws(GigaAMError) -> Transcript {
         let input = AudioInput.samples(AudioInput.Samples(values: samples, sampleRate: sampleRate))
-        return try await recognizer.transcribe(input, style: resolve(style), segmentation: segmentation)
+        return try await recognizer.transcribe(
+            input,
+            style: resolve(style),
+            segmentation: segmentation,
+            progress: progress,
+        )
     }
 
     /// Starts streaming recognition of one live audio source with this transcriber's model.
