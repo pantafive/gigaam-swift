@@ -48,15 +48,18 @@ package struct Recognizer {
         detector = try VoiceActivityDetector(contentsOf: detectorDirectory)
     }
 
-    /// Splits the audio as `segmentation` describes and recognizes each segment with the head of `style`.
+    /// Splits the audio as `segmentation` describes and recognizes each segment with the head of `style`, reporting
+    /// the growing share of the work that is complete to `progress`.
     package func transcribe(
         _ input: AudioInput,
         style: TranscriptStyle,
         segmentation: Segmentation,
+        progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in },
         isolation: isolated (any Actor)? = #isolation,
     ) async throws(GigaAMError) -> Transcript {
-        let segments = try await plan(input, segmentation.plan, isolation: isolation)
-        return try await recognize(input, segments: segments, style: style, isolation: isolation)
+        var reporter = ProgressReporter(progress)
+        let segments = try await plan(input, segmentation.plan, reporter: &reporter, isolation: isolation)
+        return try await recognize(input, segments: segments, style: style, reporter: &reporter, isolation: isolation)
     }
 
     /// Recognizes the given segments, in seconds, and returns them in the same order.
@@ -67,10 +70,14 @@ package struct Recognizer {
         _ input: AudioInput,
         segments: [Range<Double>],
         style: TranscriptStyle,
+        reporter: inout ProgressReporter,
         isolation: isolated (any Actor)? = #isolation,
     ) async throws(GigaAMError) -> Transcript {
         let order = segments.indices.sorted { (segments[$0].lowerBound, $0) < (segments[$1].lowerBound, $1) }
         let reader = try input.reader()
+        let totalDuration = segments.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+        var recognizedDuration = 0.0
+        var recognizedCount = 0
         var recognized = [Transcript.Segment?](repeating: nil, count: segments.count)
         for index in order {
             try checkCancellation()
@@ -84,8 +91,15 @@ package struct Recognizer {
                 end: segment.upperBound,
                 words: result.words,
             )
+            recognizedDuration += segment.upperBound - segment.lowerBound
+            recognizedCount += 1
+            // The last segment is reported by `finish`, as exactly 1.
+            if recognizedCount < segments.count, totalDuration > 0 {
+                reporter.recognize(recognizedDuration / totalDuration)
+            }
             await Task.yield()
         }
+        reporter.finish()
         return Transcript(segments: recognized.compactMap(\.self))
     }
 
@@ -93,6 +107,7 @@ package struct Recognizer {
     private func plan(
         _ input: AudioInput,
         _ plan: Segmentation.Plan,
+        reporter: inout ProgressReporter,
         isolation: isolated (any Actor)?,
     ) async throws(GigaAMError) -> [Range<Double>] {
         switch plan {
@@ -101,22 +116,45 @@ package struct Recognizer {
             guard duration > options.maximumDuration else {
                 return duration > 0 ? [0..<duration] : []
             }
-            return try await detectSegments(input, within: nil, options: options, isolation: isolation)
+            reporter.planDetection(of: duration)
+            return try await detectSegments(
+                input,
+                within: nil,
+                options: options,
+                reporter: &reporter,
+                isolation: isolation,
+            )
         case .voiceActivity(let options):
-            return try await detectSegments(input, within: nil, options: options, isolation: isolation)
+            reporter.planDetection(of: try input.reader().duration)
+            return try await detectSegments(
+                input,
+                within: nil,
+                options: options,
+                reporter: &reporter,
+                isolation: isolation,
+            )
         case .ranges(let ranges):
             let duration = try input.reader().duration
-            var segments: [Range<Double>] = []
-            for range in ranges {
+            let clamped = ranges.map { range in
                 let lower = min(max(range.lowerBound, 0), duration)
-                let upper = min(max(range.upperBound, lower), duration)
-                guard upper - lower > Self.rangeLimit else {
-                    segments.append(lower..<upper)
+                return lower..<min(max(range.upperBound, lower), duration)
+            }
+            let long = clamped.filter { $0.upperBound - $0.lowerBound > Self.rangeLimit }
+            reporter.planDetection(of: long.reduce(0) { $0 + $1.upperBound - $1.lowerBound })
+            var segments: [Range<Double>] = []
+            for range in clamped {
+                guard range.upperBound - range.lowerBound > Self.rangeLimit else {
+                    segments.append(range)
                     continue
                 }
                 let options = VoiceActivityPlan(maximumDuration: Self.rangeLimit)
-                let range = lower..<upper
-                let found = try await detectSegments(input, within: range, options: options, isolation: isolation)
+                let found = try await detectSegments(
+                    input,
+                    within: range,
+                    options: options,
+                    reporter: &reporter,
+                    isolation: isolation,
+                )
                 segments += found.isEmpty ? Self.equalParts(of: range) : found
             }
             return segments
@@ -128,6 +166,7 @@ package struct Recognizer {
         _ input: AudioInput,
         within range: Range<Double>?,
         options: VoiceActivityPlan,
+        reporter: inout ProgressReporter,
         isolation: isolated (any Actor)?,
     ) async throws(GigaAMError) -> [Range<Double>] {
         let reader = try input.reader()
@@ -140,6 +179,8 @@ package struct Recognizer {
             try checkCancellation()
             let samples = try reader.samples(in: start..<min(start + detector.windowSpan, limit))
             probabilities += detector.probabilities(window: MLXArray(samples))
+            let read = samples.count == detector.windowSpan ? detector.windowStride : samples.count
+            reporter.detect(Double(read) / AudioReader.sampleRate)
             guard samples.count == detector.windowSpan else {
                 sampleCount = start - first + samples.count
                 break

@@ -28,6 +28,7 @@ phase that implements them. The surface:
 | `Transcriber` | An actor that holds one loaded model and recognizes files, PCM buffers and sample arrays. |
 | `Segmentation` | How audio is split into passes of at most 30 s: whole when short, at pauses found by voice activity detection, or at caller ranges. |
 | `Transcript` | Segments with text, start and end, and timed words. |
+| `TranscriptionProgress` | The complete share of a transcription, reported through an optional `progress` closure of `transcribe`. |
 | `TranscriptionStream` | Streaming recognition of live audio for v4 models; returns final words and a pending tail. |
 | `GigaAMError` | The one error type; a `code` to match and a `message` for logs. |
 
@@ -42,8 +43,9 @@ Rules that keep the surface stable:
   exhaustive. `TranscriptStyle` is a closed enum: the models have exactly two kinds of output.
 - Every throwing function uses typed throws `throws(GigaAMError)`. Cancellation is the code `cancelled`.
 - New options arrive as parameters with default values, so existing call sites keep compiling.
-- Value types that apps may build themselves (`Transcript`, `StreamingUpdate`, `DownloadProgress`, `GigaAMError`)
-  have public initializers, so apps can test their own handling of results and failures.
+- Value types that apps may build themselves (`Transcript`, `StreamingUpdate`, `DownloadProgress`,
+  `TranscriptionProgress`, `GigaAMError`) have public initializers, so apps can test their own handling of results
+  and failures.
 - `Transcript` and its nested types are `Codable` with synthesized keys, which makes the property names a stored
   format: apps keep transcripts on disk. A property added later is optional or decoded with a default, so stored
   transcripts keep decoding.

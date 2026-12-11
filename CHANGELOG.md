@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- `transcribe` takes an optional `progress` closure that receives a growing `TranscriptionProgress` after each
+  window of voice activity detection and each recognized segment, ending at exactly 1. Existing calls compile
+  unchanged.
+
 ## 0.1.0
 
 The first release: speech recognition with the GigaAM v3 and v4 models on Apple Silicon with MLX, with output
