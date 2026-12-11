@@ -1,0 +1,37 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        files: ^tools/
+      - id: ruff-format
+        files: ^tools/
+
+  - repo: local
+    hooks:
+      - id: swift-format
+        name: swift-format
+        entry: swift format lint --strict --parallel
+        language: system
+        types: [swift]
+      - id: swiftlint
+        name: swiftlint
+        entry: swiftlint lint --quiet --force-exclude
+        language: system
+        types: [swift]
+      # The library throws instead of trapping; preconditions stay only for invariants that callers cannot break.
+      - id: no-traps
+        name: no fatalError or try! in the library
+        entry: 'fatalError\(|try!'
+        language: pygrep
+        files: ^Sources/

@@ -1,0 +1,14 @@
+.DS_Store
+/.build
+/.swiftpm
+/Packages
+*.xcodeproj
+xcuserdata/
+.docc-build/
+__pycache__/
+.pytest_cache/
+/DerivedData
+/Tests/GigaAMTests/Fixtures/*
+!/Tests/GigaAMTests/Fixtures/README.md
+/Tests/GigaAMModelTests/Fixtures/*
+!/Tests/GigaAMModelTests/Fixtures/README.md

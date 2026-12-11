@@ -1,0 +1,47 @@
+[project]
+name = "gigaam-tools"
+version = "0.0.0"
+description = "Golden fixtures and weight conversion for gigaam-swift"
+requires-python = "==3.12.*"
+dependencies = [
+    "gigaam",
+    "numpy==2.5.5",
+    "omegaconf==2.3.1",
+    "safetensors==0.8.0",
+    "sentencepiece==0.2.3",
+    "soundfile==0.14.0",
+    "torch==2.11.0",
+    "torchaudio==2.11.1",
+]
+
+[project.scripts]
+gigaam-convert = "gigaam_tools.convert:main"
+gigaam-fixtures = "gigaam_tools.fixtures:main"
+gigaam-reference = "gigaam_tools.real:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.7"]
+
+[tool.uv.sources]
+gigaam = { git = "https://github.com/salute-developers/GigaAM", rev = "323ca6982c2238f9a7dd728e769dce09e1bcb908" }
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+torchaudio = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["gigaam_tools"]

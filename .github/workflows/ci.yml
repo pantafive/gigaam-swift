@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.4.3-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install SwiftLint
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl unzip >/dev/null
+          curl -fsSL -o /tmp/swiftlint.zip \
+            https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip
+          echo "caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d  /tmp/swiftlint.zip" | sha256sum -c
+          unzip -q /tmp/swiftlint.zip -d /usr/local/bin
+          swiftlint version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: uvx pre-commit@4.7.0 run --all-files --show-diff-on-failure
+
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ../scripts/fetch-fixtures.sh
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: ffmpeg -hide_banner -version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          enable-cache: true
+          cache-dependency-glob: tools/uv.lock
+      - run: uv sync --locked
+      - run: uv run pytest -q
+      - name: Generate fixtures
+        run: |
+          mkdir -p "$RUNNER_TEMP/fixtures"
+          cp -R ../Tests/GigaAMTests/Fixtures/audio "$RUNNER_TEMP/fixtures/"
+          uv run gigaam-fixtures tiny --output "$RUNNER_TEMP/fixtures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixtures
+          path: ${{ runner.temp }}/fixtures
+          retention-days: 14
+      - name: Compare with the pinned fixtures
+        run: uv run gigaam-fixtures compare --output "$RUNNER_TEMP/fixtures"
+
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/fetch-fixtures.sh
+      - name: Toolchain and Metal device
+        run: |
+          xcodebuild -version
+          swift --version
+          xcodebuild -showComponent MetalToolchain || xcodebuild -downloadComponent MetalToolchain
+          echo 'import Metal; print("Metal device:", MTLCreateSystemDefaultDevice()?.name ?? "none")' | swift -
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build
+            DerivedData
+          key: build-macos-26-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: build-macos-26-
+      # SwiftPM builds with the package's warnings-as-errors setting and produces the documentation symbols, but it
+      # cannot compile Metal shaders, so the tests run through xcodebuild.
+      - name: Build
+        run: swift build --build-tests
+      - name: Test
+        run: |
+          xcodebuild test -scheme gigaam-swift -destination platform=macOS \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO \
+            -skip-testing:GigaAMModelTests
+      - name: Documentation
+        run: |
+          swift package dump-symbol-graph
+          mkdir -p .build/docc-symbols
+          cp .build/*/symbolgraph/GigaAM*.symbols.json .build/docc-symbols/
+          xcrun docc convert Sources/GigaAM/GigaAM.docc \
+            --additional-symbol-graph-dir .build/docc-symbols \
+            --fallback-display-name GigaAM \
+            --fallback-bundle-identifier io.github.pantafive.gigaam \
+            --output-path .build/docc-output \
+            --warnings-as-errors
+      - name: Build size
+        if: always()
+        run: du -sh .build DerivedData || true
+
+  # The lowest mlx-swift the package admits, which Stenografista resolves. MLX before mlx-swift 0.32.2 checks less of
+  # a weights file, so the library's own checks matter there. Pull requests start one macOS job, so this one runs on
+  # main, weekly and on dispatch.
+  macos-lowest:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/fetch-fixtures.sh
+      - name: Metal toolchain
+        run: xcodebuild -showComponent MetalToolchain || xcodebuild -downloadComponent MetalToolchain
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: DerivedData
+          key: build-macos-26-mlx-lowest-${{ hashFiles('Package.swift', '.github/mlx-swift-lowest/Package.resolved') }}
+          restore-keys: build-macos-26-mlx-lowest-
+      # `swift package resolve mlx-swift --version` keeps the traits of the newer version and fails on Xcode 26, so the
+      # pins come from a resolved file that SwiftPM wrote for 0.31.3.
+      - name: Pin mlx-swift 0.31.3
+        run: |
+          cp .github/mlx-swift-lowest/Package.resolved Package.resolved
+          grep -A 6 '"identity" : "mlx-swift"' Package.resolved
+      - name: Test
+        run: |
+          xcodebuild test -scheme gigaam-swift -destination platform=macOS \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO \
+            -onlyUsePackageVersionsFromResolvedFile -skip-testing:GigaAMModelTests
+
+  ci-ok:
+    if: always()
+    needs: [lint, tools, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done
