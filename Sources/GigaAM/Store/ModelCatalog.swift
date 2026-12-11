@@ -3,7 +3,7 @@ import Foundation
 /// The release of each catalog model that this library version pins, by model identifier.
 ///
 /// Each release is a revision of the model's repository `pantafive/gigaam-<identifier>-mlx` on Hugging Face, which
-/// holds the directory that `gigaam-convert` wrote; the sizes and digests come from its `catalog.json`.
+/// holds the directory that `gigaam-convert` wrote; `gigaam-publish` uploads it and writes this file.
 enum ModelCatalog {
     private typealias File = ModelRelease.File
 

@@ -242,13 +242,14 @@ window and mel filters must be stored in float32 and be finite. The loader then 
 took, in float32, a few at a time, so a file that cannot be read fails loading instead of stopping the process at
 the first recognition, and each file tensor is freed once converted: loading v4 RNN-T peaks at about 920 MB.
 
-The ai-sage repositories cannot be read directly: v3 ships a pickled PyTorch checkpoint, and both versions use
-PyTorch tensor layouts and SentencePiece model files. Converted models are published on Hugging Face, one repository per model,
-`pantafive/gigaam-<identifier>-mlx`, each with the GigaAM MIT license from the pinned `gigaam` package; the catalog in the
-library pins their revisions and digests. The converter writes each model directory under a temporary name and
-renames it into place, finishes a killed run's leftovers when it starts, and refuses a symbolic link in place of a
-model directory. It rebuilds `catalog.json` from every model directory on disk, with its format version, so the
-listed digests are those of the files an upload sends.
+The ai-sage repositories cannot be read directly: v3 ships a pickled PyTorch checkpoint, and both versions use PyTorch
+tensor layouts and SentencePiece model files. Converted models are published on Hugging Face, one repository per model,
+`pantafive/gigaam-<identifier>-mlx`, each with the GigaAM MIT license from the pinned `gigaam` package; the catalog in
+the library pins their revisions and digests. `gigaam-publish` uploads a conversion from a commit of `main` and writes
+that catalog; a reconversion that changes only `SOURCE.json` keeps the published revision. The converter writes each
+model directory under a temporary name and renames it into place, finishes a killed run's leftovers when it starts, and
+refuses a symbolic link in place of a model directory. It rebuilds `catalog.json` from every model directory on disk,
+with its format version, so the listed digests are those of the files an upload sends.
 
 `ModelStore` keeps a model in `<store>/<identifier>/<revision>/`, a model directory as above. Library versions
 that pin different revisions, and apps that share the default store in the user's caches, then never see each

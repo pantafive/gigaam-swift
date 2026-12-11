@@ -5,6 +5,7 @@ description = "Golden fixtures and weight conversion for gigaam-swift"
 requires-python = "==3.12.*"
 dependencies = [
     "gigaam",
+    "huggingface-hub==2.7.0",
     "numpy==2.5.5",
     "omegaconf==2.3.1",
     "safetensors==0.8.0",
@@ -17,6 +18,7 @@ dependencies = [
 [project.scripts]
 gigaam-convert = "gigaam_tools.convert:main"
 gigaam-fixtures = "gigaam_tools.fixtures:main"
+gigaam-publish = "gigaam_tools.publish:main"
 gigaam-reference = "gigaam_tools.real:main"
 
 [dependency-groups]

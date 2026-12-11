@@ -29,6 +29,7 @@ cd tools && uv run pytest                     # fixture tool tests
 cd tools && uv run gigaam-fixtures seeds      # search tiny-model seeds after changing them; pin in tiny.py
 cd tools && uv run gigaam-fixtures tiny       # regenerate fixtures from the fetched clips and pinned seeds
 cd tools && uv run gigaam-convert --output <dir>  # convert the ai-sage checkpoints; writes catalog.json with digests
+cd tools && uv run gigaam-publish --output <dir>  # upload a main conversion to Hugging Face; rewrites ModelCatalog
 cd tools && uv run gigaam-reference           # reference transcripts of the real models for GigaAMModelTests
 TEST_RUNNER_GIGAAM_MODELS=<dir> xcodebuild test -scheme gigaam-swift -destination platform=macOS \
     -only-testing:GigaAMModelTests             # tier 2 on the models gigaam-convert wrote into <dir>
