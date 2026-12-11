@@ -4,7 +4,8 @@ Speech recognition with the [GigaAM](https://github.com/salute-developers/GigaAM
 Swift, built on [MLX](https://github.com/ml-explore/mlx-swift). Russian and English, word timestamps, recordings of
 any length and streaming recognition of live audio, with output identical to the reference implementation.
 
-> **Status:** in development, no release yet. The public API is a sketch; see [ARCHITECTURE.md](ARCHITECTURE.md).
+> **Status:** 0.1.0. Until 1.0 a minor release may change the API and says so in [CHANGELOG.md](CHANGELOG.md);
+> the design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Usage
 
@@ -46,6 +47,10 @@ print(update.finalizedWords, update.pendingText)
 | `.v3RNNT`, `.v3CTC` | Russian | raw | no |
 
 Formatted text has punctuation, capitalization and digits; raw text is lowercase words.
+
+`ModelStore` downloads the converted weights from Hugging Face, `pantafive/gigaam-<model>-mlx` (for example
+[gigaam-v4-rnnt-mlx](https://huggingface.co/pantafive/gigaam-v4-rnnt-mlx)), at the revision each library version
+pins, and checks every file by SHA-256.
 
 ## Requirements
 
