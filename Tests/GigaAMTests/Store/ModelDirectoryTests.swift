@@ -48,7 +48,7 @@ struct ModelDirectoryTests {
     }
 
     @Test(arguments: [
-        ManifestEdit("\"activation\"", "SiLU", "swish"),
+        ManifestEdit("\"activation\"", "SiLU", "GELU"),
         ManifestEdit("\"causal_frontend\"", "true", "false"),
         ManifestEdit("\"dual_mode\"", "true", "false, \"causal\": true"),
         ManifestEdit("\"conv_params\"", "5,0,5", "4,0,4"),

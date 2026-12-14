@@ -11,7 +11,11 @@ struct ZapformerEncoderTests {
             Issue.record("\(name) has no Zapformer encoder")
             return
         }
-        let encoder = try ZapformerEncoder(configuration, weights: model.weights.scoped("encoder."))
+        let encoder = try ZapformerEncoder(
+            configuration,
+            languageConditioning: model.manifest.languageConditioning,
+            modelWeights: model.weights,
+        )
         let features = try Fixtures.arrays("features.safetensors")
         for clip in TinyModel.clips {
             let encoded = encoder(try #require(features["\(model.recordings.featureBuffers).\(clip).features"]))

@@ -5,9 +5,12 @@ import Testing
 
 /// A tiny random-weight model in the fixtures and the reference outputs the fixture tool recorded for it.
 struct TinyModel {
-    static let all = ["tiny-conformer-ctc", "tiny-conformer-rnnt", "tiny-zapformer-ctc", "tiny-zapformer-rnnt"]
+    static let all = [
+        "tiny-conformer-ctc", "tiny-conformer-rnnt", "tiny-zapformer-ctc", "tiny-zapformer-rnnt",
+        "tiny-multilingual-rnnt",
+    ]
     static let conformers = ["tiny-conformer-ctc", "tiny-conformer-rnnt"]
-    static let zapformers = ["tiny-zapformer-ctc", "tiny-zapformer-rnnt"]
+    static let zapformers = ["tiny-zapformer-ctc", "tiny-zapformer-rnnt", "tiny-multilingual-rnnt"]
 
     /// The clips the fixture tool runs tiny models on.
     static let clips = ["tone", "noise", "silence", "click", "ru-short", "en-short"]

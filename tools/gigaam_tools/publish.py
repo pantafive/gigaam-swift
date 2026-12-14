@@ -46,6 +46,29 @@ V3_BASE: Final = "ai-sage/GigaAM-v3"
 V4_BASE: Final = "ai-sage/GigaAM-v4"
 RAW_V3: Final = "Russian, lowercase text without punctuation."
 FORMATTED_V3: Final = "Russian text with punctuation, casing and digits."
+MULTILINGUAL_LANGUAGES: Final = (
+    "ru",
+    "en",
+    "kk",
+    "ky",
+    "uz",
+    "be",
+    "fr",
+    "es",
+    "ba",
+    "ka",
+    "hy",
+    "ro",
+    "tk",
+    "az",
+    "tg",
+    "de",
+    "it",
+    "nl",
+    "pl",
+    "pt",
+    "tt",
+)
 CARDS: Final = {
     "v3-ctc": ModelCard("GigaAM v3 CTC", f"GigaAM v3 with a character CTC decoder: {RAW_V3}", ("ru",), V3_BASE),
     "v3-rnnt": ModelCard("GigaAM v3 RNN-T", f"GigaAM v3 with an RNN-T decoder: {RAW_V3}", ("ru",), V3_BASE),
@@ -67,6 +90,13 @@ CARDS: Final = {
         "model of the catalog.",
         ("ru", "en"),
         V4_BASE,
+    ),
+    "multilingual-v2-rnnt": ModelCard(
+        "GigaAM Multilingual v2 RNN-T",
+        "GigaAM Multilingual v2 with RNN-T decoders: 21 languages detected automatically, formatted and raw text, "
+        "streaming.",
+        MULTILINGUAL_LANGUAGES,
+        "ai-sage/GigaAM-Multilingual-v2",
     ),
 }
 

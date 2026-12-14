@@ -1,7 +1,8 @@
 import Foundation
 package import MLX
 
-/// The GigaAM v4 encoder, as the reference `ZapformerEncoder` computes it offline for one recording without padding.
+/// The GigaAM v4 and Multilingual v2 encoder, as the reference `ZapformerEncoder` computes it offline for one
+/// recording without padding.
 package struct ZapformerEncoder {
     /// The width of the encoder frames.
     package let width: Int
@@ -10,16 +11,36 @@ package struct ZapformerEncoder {
     let outputScale: MLXArray
     let outputEpsilon: MLXArray
     let attentionWindows: [Int: AttentionWindow]
+    /// The late fusion of GigaAM Multilingual after the output norm.
+    let fusion: LanguageConditioning.LateFusion?
 
-    /// The encoder with its weights under the reference `encoder.` prefix removed.
-    package init(_ configuration: ZapformerConfiguration, weights: ModelWeights) throws(GigaAMError) {
+    /// The encoder of a model with `modelWeights`, conditioned on the language when the model's manifest has
+    /// `languageConditioning`.
+    package init(
+        _ configuration: ZapformerConfiguration,
+        languageConditioning: LanguageConditioningConfiguration?,
+        modelWeights: ModelWeights,
+    ) throws(GigaAMError) {
+        let weights = modelWeights.scoped("encoder.")
+        var language: LanguageConditioning?
+        if let languageConditioning {
+            language = try LanguageConditioning(
+                languageConditioning,
+                layerWidths: configuration.stacks.flatMap { Array(repeating: $0.width, count: $0.layers) },
+                encoderWidth: configuration.embedDim,
+                weights: modelWeights,
+                encoderWeights: weights,
+            )
+        }
         width = configuration.embedDim
+        fusion = language?.fusion
         attentionWindows = configuration.attentionWindows
         frontend = try ZapformerFrontend(configuration, weights: weights.scoped("encoder_embed."))
         // The stacks share one bank of rotary tables. The checkpoint also holds a copy of a stack's table under the
         // stack, bit-equal to the shared one in every v4 checkpoint and tiny model, which loading skips.
         let tables = weights.scoped("encoder.rope_bank.tables.")
         var stacks: [ZapformerStack] = []
+        var first = 0
         for (index, stack) in configuration.stacks.enumerated() {
             let key = "ed\(stack.queryDim)_S\(configuration.maxSeqLen)_b10000."
             let shape = [1, 1, configuration.maxSeqLen, stack.queryDim / 2]
@@ -35,9 +56,11 @@ package struct ZapformerEncoder {
                     stack,
                     embedDim: configuration.embedDim,
                     rotary: rotary,
+                    modulations: (first..<first + stack.layers).map { language?.modulations[$0] },
                     weights: weights.scoped("encoder.encoders.\(index)."),
                 )
             )
+            first += stack.layers
         }
         self.stacks = stacks
         outputScale = try weights("encoder.out_norm.scale", shape: [])
@@ -57,7 +80,13 @@ package struct ZapformerEncoder {
             let output = stack(padded.reshaped(merged, stack.downsampling * width))
             input = output.reshaped(merged * stack.downsampling, width)[..<frames]
         }
-        return outputNorm(input)
+        return output(input)
+    }
+
+    /// The output norm and, for GigaAM Multilingual, the late fusion.
+    func output(_ input: MLXArray) -> MLXArray {
+        let normalized = outputNorm(input)
+        return fusion.map { $0(normalized) } ?? normalized
     }
 
     /// The reference `RmsNorm` after the last stack.
@@ -87,78 +116,6 @@ struct RotaryTable {
     }
 }
 
-/// The causal Conv2d front end: three convolutions over time and mel bands, a ConvNeXt block and a projection of
-/// every frame's channels and bands.
-struct ZapformerFrontend {
-    let convolutions: [Convolution2D]
-    let depthwise: Convolution2D
-    let pointwise1: Linear
-    let pointwise2: Linear
-    let output: Linear
-
-    init(_ configuration: ZapformerConfiguration, weights: ModelWeights) throws(GigaAMError) {
-        let channels = configuration.frontendChannels
-        convolutions = [
-            try Convolution2D(weights.scoped("conv1."), input: 1, output: channels[0], kernel: 3),
-            try Convolution2D(
-                weights.scoped("conv2."),
-                input: channels[0],
-                output: channels[1],
-                kernel: 3,
-                stride: 2,
-                padding: [1, 0],
-            ),
-            try Convolution2D(
-                weights.scoped("conv3."),
-                input: channels[1],
-                output: channels[2],
-                kernel: 3,
-                stride: 2,
-                padding: [1, 0],
-            ),
-        ]
-        let last = channels[2]
-        depthwise = try Convolution2D(
-            weights.scoped("convnext.depthwise_conv."),
-            input: last,
-            output: last,
-            kernel: 3,
-            groups: last,
-        )
-        pointwise1 = try Linear(
-            pointwise: weights.scoped("convnext.pointwise_conv1."),
-            input: last,
-            output: 3 * last,
-            spatialAxes: 2,
-        )
-        pointwise2 = try Linear(
-            pointwise: weights.scoped("convnext.pointwise_conv2."),
-            input: 3 * last,
-            output: last,
-            spatialAxes: 2,
-        )
-        let bands = ((configuration.inChannels - 1) / 2 - 1) / 2
-        output = try Linear(weights.scoped("out."), input: last * bands, output: configuration.embedDim)
-    }
-
-    /// Maps features of shape `[frames, bands]` to `[frames / 4, embedDim]`, rounding the frame count up.
-    func callAsFunction(_ features: MLXArray) -> MLXArray {
-        var input = features.reshaped(1, features.dim(0), features.dim(1), 1)
-        input = silu(convolutions[0](Self.causalPadding(input)))
-        input = silu(convolutions[1](input))
-        input = silu(convolutions[2](input))
-        input += pointwise2(silu(pointwise1(depthwise(Self.causalPadding(input)))))
-        let frames = input.dim(1)
-        // The reference flattens channels first, then bands.
-        return output(input.squeezed(axis: 0).transposed(0, 2, 1).reshaped(frames, -1))
-    }
-
-    /// Two frames of the past and one band on either side, as the causal reference pads 3x3 kernels.
-    static func causalPadding(_ input: MLXArray) -> MLXArray {
-        MLX.padded(input, widths: [0, IntOrPair((2, 0)), 1, 0])
-    }
-}
-
 /// Layers at one frame rate, with a projection in and its transpose out around a weighted sum of the layer outputs.
 struct ZapformerStack {
     /// The reference `OrthogonalLinear` initializes weights with this RMS and rescales them by it.
@@ -170,13 +127,17 @@ struct ZapformerStack {
     let inputScale: MLXArray
     let rotary: RotaryTable
     let layers: [ZapformerLayer]
+    /// The FiLM of each layer's output, `nil` for layers without it.
+    let modulations: [LanguageConditioning.Modulation?]
 
     init(
         _ configuration: ZapformerStackConfiguration,
         embedDim: Int,
         rotary: RotaryTable,
+        modulations: [LanguageConditioning.Modulation?],
         weights: ModelWeights,
     ) throws(GigaAMError) {
+        self.modulations = modulations
         downsampling = configuration.downsampling
         let input = configuration.downsampling * embedDim
         let scale = Float(1 / Double(input).squareRoot() / Self.weightRMS)
@@ -198,6 +159,9 @@ struct ZapformerStack {
         var hidden = inputScale * projected
         for (index, layer) in layers.enumerated() {
             hidden = layer(hidden, rotary: rotary)
+            if let modulation = modulations[index] {
+                hidden = modulation(hidden)
+            }
             bypass += residualScales[index + 1] * hidden
         }
         return input + matmul(bypass, projection)
@@ -229,15 +193,26 @@ struct ZapformerLayer {
     init(_ configuration: ZapformerStackConfiguration, weights: ModelWeights) throws(GigaAMError) {
         let width = configuration.width
         let hidden = width * configuration.feedForwardMultiple
-        feedForward1 = try ZapformerFeedForward(weights.scoped("feed_forward1."), width: width, hidden: hidden)
+        feedForward1 = try ZapformerFeedForward(
+            weights.scoped("feed_forward1."),
+            width: width,
+            hidden: hidden,
+            activation: configuration.activation,
+        )
         attention = try ZapformerAttention(configuration, weights: weights.scoped("self_attn."))
         if configuration.convolutionKernel > 0 {
             convolution = try ZapformerConvolution(
                 weights.scoped("conv_module."),
                 width: width,
                 kernel: configuration.convolutionKernel,
+                activation: configuration.activation,
             )
-            feedForward2 = try ZapformerFeedForward(weights.scoped("feed_forward2."), width: width, hidden: hidden)
+            feedForward2 = try ZapformerFeedForward(
+                weights.scoped("feed_forward2."),
+                width: width,
+                hidden: hidden,
+                activation: configuration.activation,
+            )
         } else {
             convolution = nil
             feedForward2 = nil
@@ -261,14 +236,16 @@ struct ZapformerLayer {
 struct ZapformerFeedForward {
     let input: Linear
     let output: Linear
+    let activation: ZapformerActivation
 
-    init(_ weights: ModelWeights, width: Int, hidden: Int) throws(GigaAMError) {
+    init(_ weights: ModelWeights, width: Int, hidden: Int, activation: ZapformerActivation) throws(GigaAMError) {
+        self.activation = activation
         input = try Linear(weights.scoped("in_proj."), input: width, output: hidden)
         output = try Linear(weights.scoped("out_proj."), input: hidden, output: width)
     }
 
     func callAsFunction(_ input: MLXArray) -> MLXArray {
-        output(silu(self.input(input)))
+        output(activation(self.input(input)))
     }
 }
 
@@ -343,9 +320,11 @@ struct ZapformerConvolution {
     let depthwise: Convolution1D
     let meanWeights: MLXArray
     let output: Linear
+    let activation: ZapformerActivation
 
-    init(_ weights: ModelWeights, width: Int, kernel: Int) throws(GigaAMError) {
+    init(_ weights: ModelWeights, width: Int, kernel: Int, activation: ZapformerActivation) throws(GigaAMError) {
         self.width = width
+        self.activation = activation
         input = try Linear(weights.scoped("in_proj."), input: width, output: 2 * width)
         depthwise = try Convolution1D(
             weights.scoped("depthwise_conv."),
@@ -362,6 +341,6 @@ struct ZapformerConvolution {
         let projected = input(hidden)
         let values = projected[.ellipsis, ..<width]
         let mean = values.mean(axis: 0, keepDims: true) * meanWeights
-        return output(silu((depthwise(values) + mean) * sigmoid(projected[.ellipsis, width...])))
+        return output(activation((depthwise(values) + mean) * sigmoid(projected[.ellipsis, width...])))
     }
 }

@@ -129,6 +129,22 @@ CATALOG: Final = (
         ),
         "formatted",
     ),
+    CatalogModel(
+        "multilingual-v2-rnnt",
+        Checkpoint(
+            "multilingual_v2_rnnt",
+            {
+                "multilingual_v2_rnnt.ckpt": "dc962fb3c9f975bf3add59820a516256aa6f8dac29d4d2274120f6b2df360464",
+                "multilingual_v2_rnnt_e2e_tokenizer.model": (
+                    "3b049685e51a893350452f31613b47f4bd7640857f53facdf32266de82df3c0a"
+                ),
+                "multilingual_v2_rnnt_raw_tokenizer.model": (
+                    "c51fe228b747218891e3facdaeda12957065f4238452c377f38f76d3c2d4c423"
+                ),
+            },
+        ),
+        "formatted",
+    ),
 )
 
 
