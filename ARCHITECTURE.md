@@ -161,9 +161,14 @@ user's audio to disk; seeking with a fresh converter would make samples depend o
 
 The library evaluates the MLX graph once per segment and never calls MLX's process-wide setters: no default
 device, no cache limit, no memory limit. Device placement goes through `Device.withDefaultDevice` and explicit
-streams. MLX keeps freed GPU buffers in a process-wide cache that stays at its peak after a recognition; that cache
-is shared with every other MLX user in the app, so limiting or clearing it (`MLX.Memory.cacheLimit`,
-`MLX.Memory.clearCache()`) is the app's decision, documented in the DocC article on memory.
+streams. MLX keeps freed GPU buffers in a process-wide cache for reuse, up to a limit of about the device's RAM.
+Segments of different lengths rarely reuse each other's buffers, so the cache grew by every segment's working set:
+Multilingual v2 reached 21.7 GB on 20 segments of distinct lengths. The library therefore frees the cache after
+each segment with `MLX.Memory.clearCache()`, which bounds the process to the weights and one segment's buffers
+(4.8 GB on the same input). The cache is shared with every other MLX user in the app: the call frees their cached
+buffers too and runs under MLX's process-wide evaluation lock. With another MLX user computing in parallel, v4 cost
+it no measurable throughput; the cost with Multilingual v2 is not yet measured on an idle machine. The cache limit
+itself (`MLX.Memory.cacheLimit`) stays the app's decision.
 
 ## Streaming
 

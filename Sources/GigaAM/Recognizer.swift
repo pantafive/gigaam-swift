@@ -85,10 +85,10 @@ package struct Recognizer {
             let first = Self.sampleIndex(segment.lowerBound)
             let samples = try reader.samples(in: first..<max(Self.sampleIndex(segment.upperBound), first))
             let result = model.recognize(MLXArray(samples), style: style, offset: segment.lowerBound)
-            // MLX keeps freed buffers for reuse without a limit, and segments of different lengths rarely reuse them,
-            // so the cache would grow by every segment's working set. Freeing it bounds the process to the weights
-            // and one segment's buffers without changing the cache limit, which is shared with the app's other MLX
-            // models.
+            // MLX keeps freed buffers for reuse up to a limit of about the device's RAM, and segments of different
+            // lengths rarely reuse them, so the cache would grow by every segment's working set. Freeing it bounds
+            // the process to the weights and one segment's buffers without changing the cache limit, which is shared
+            // with the app's other MLX models.
             Memory.clearCache()
             recognized[index] = Transcript.Segment(
                 text: result.text,
