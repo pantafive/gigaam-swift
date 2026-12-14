@@ -5,8 +5,8 @@
 /// New models appear as new static members in minor releases; existing identifiers never change meaning.
 ///
 /// Version 4 models recognize Russian and English and produce both ``TranscriptStyle/formatted``
-/// and ``TranscriptStyle/raw`` text from one pass. Version 3 models recognize Russian, and each
-/// checkpoint produces one style.
+/// and ``TranscriptStyle/raw`` text from one pass. ``multilingualV2RNNT`` does the same for 21 languages, detected
+/// automatically. Version 3 models recognize Russian, and each checkpoint produces one style.
 public struct GigaAMModel: Hashable, Sendable, CaseIterable, CustomStringConvertible {
     /// The stable name of the model, such as `v4-rnnt`, suitable for storing in settings.
     public let identifier: String
@@ -42,7 +42,9 @@ public struct GigaAMModel: Hashable, Sendable, CaseIterable, CustomStringConvert
     }
 
     /// Every model this library version supports.
-    public static let allCases: [Self] = [.v3CTC, .v3RNNT, .v3E2ECTC, .v3E2ERNNT, .v4CTC, .v4RNNT]
+    public static let allCases: [Self] = [
+        .v3CTC, .v3RNNT, .v3E2ECTC, .v3E2ERNNT, .v4CTC, .v4RNNT, .multilingualV2RNNT,
+    ]
 
     /// GigaAM v3 with a character CTC decoder; Russian, lowercase text without punctuation.
     public static let v3CTC = Self(identifier: "v3-ctc", styles: [.raw])
@@ -64,10 +66,20 @@ public struct GigaAMModel: Hashable, Sendable, CaseIterable, CustomStringConvert
     )
 
     /// GigaAM v4 with RNN-T decoders; Russian and English, both styles, streaming.
-    ///
-    /// The most accurate model.
     public static let v4RNNT = Self(
         identifier: "v4-rnnt",
+        styles: [.formatted, .raw],
+        streamingLookaheads: v4StreamingLookaheads,
+    )
+
+    /// GigaAM Multilingual v2 with RNN-T decoders; 21 languages detected automatically, both styles, streaming.
+    ///
+    /// Russian, English, Kazakh, Kyrgyz, Uzbek, Belarusian, French, Spanish, Bashkir, Georgian, Armenian, Romanian,
+    /// Turkmen, Azerbaijani, Tajik, German, Italian, Dutch, Polish, Portuguese and Tatar. Keeps English words inside
+    /// Russian speech in Latin script more often than v4. Three times the size of ``v4RNNT``: a 1.6 GB download and
+    /// about 4 GB of memory while recognizing.
+    public static let multilingualV2RNNT = Self(
+        identifier: "multilingual-v2-rnnt",
         styles: [.formatted, .raw],
         streamingLookaheads: v4StreamingLookaheads,
     )

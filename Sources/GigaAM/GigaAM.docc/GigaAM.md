@@ -1,6 +1,6 @@
 # ``GigaAM``
 
-Recognize Russian and English speech on Apple Silicon with the GigaAM models.
+Recognize Russian, English and 19 more languages on Apple Silicon with the GigaAM models.
 
 ## Overview
 

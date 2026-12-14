@@ -22,7 +22,7 @@ phase that implements them. The surface:
 
 | Symbol | Role |
 | --- | --- |
-| `GigaAMModel` | The catalog of supported checkpoints: `v3CTC`, `v3RNNT`, `v3E2ECTC`, `v3E2ERNNT`, `v4CTC`, `v4RNNT`. |
+| `GigaAMModel` | The catalog of supported checkpoints: `v3CTC`, `v3RNNT`, `v3E2ECTC`, `v3E2ERNNT`, `v4CTC`, `v4RNNT`, `multilingualV2RNNT`. |
 | `TranscriptStyle` | `formatted` (punctuation, casing, digits; the reference `e2e` head) or `raw` (lowercase words). |
 | `ModelStore` | A directory of downloaded models; downloads pinned revisions and verifies SHA-256 digests. |
 | `Transcriber` | An actor that holds one loaded model and recognizes files, PCM buffers and sample arrays. |
@@ -115,6 +115,7 @@ not bundled. `Transcriber(contentsOf:)` loads a model directory that the app man
 | v3 CTC, v3 RNN-T | Conformer | CTC, RNN-T | raw | no | Russian |
 | v3 E2E CTC, v3 E2E RNN-T | Conformer | CTC, RNN-T | formatted | no | Russian |
 | v4 CTC, v4 RNN-T | Zapformer | two CTC or two RNN-T heads | formatted, raw | 160, 320, 640 ms | Russian, English |
+| Multilingual v2 RNN-T | Zapformer with language conditioning | two RNN-T heads | formatted, raw | 160, 320, 640 ms | 21 languages |
 | VAD (internal) | Conformer, 5 layers | one-class CTC | — | — | — |
 
 Encoders, from the reference configurations:
@@ -125,11 +126,15 @@ Encoders, from the reference configurations:
   layers of widths 768, 1024 and 768. The middle stack runs at half the frame rate. The model was trained with
   both full attention and chunked attention with a left context of 32 frames; the second makes streaming
   possible.
+- **Zapformer (Multilingual v2)**: the same structure with front-end channels 16, 64 and 128, stacks of 7, 12 and
+  6 layers of widths 1024, 1280 and 1024, and the reference `swish` activations (two shifted SiLUs) in place of
+  SiLU. A language embedding scales and shifts the output of every fourth layer (FiLM) and feeds a late-fusion
+  MLP after the encoder norm. The library uses the automatic-language embedding, the checkpoint's default.
 
 Decoders, both greedy as in the reference: CTC takes the argmax per frame and collapses repeats and blanks;
 RNN-T runs a one-layer LSTM predictor of width 320 and a joint network, emitting at most 10 symbols per frame.
 Tokenizers are character vocabularies (v3 CTC and RNN-T, v4 CTC) or SentencePiece vocabularies (v3 E2E,
-v4 RNN-T).
+v4 RNN-T, Multilingual v2).
 
 ## Pipeline
 
@@ -293,7 +298,7 @@ Sources/GigaAM/            public API at the top level; internal subdirectories:
   Audio/                   decoding and resampling to 16 kHz mono
   Features/                log-mel spectrogram (MLX FFT)
   Encoders/Conformer/      v3 encoder and the VAD encoder
-  Encoders/Zapformer/      v4 encoder, full context and streaming
+  Encoders/Zapformer/      v4 and Multilingual v2 encoder, full context and streaming
   Decoding/                CTC and RNN-T heads, greedy decoders, vocabularies, word timing
   Segmentation/            VAD inference and segment planning
   Store/                   catalog of pinned models, downloader, model directory loader

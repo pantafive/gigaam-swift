@@ -271,7 +271,7 @@ def swift_catalog(published: dict[str, dict]) -> str:
 ///
 /// Each release is a revision of the model's repository `pantafive/gigaam-<identifier>-mlx` on Hugging Face, which
 /// holds the directory that `gigaam-convert` wrote; `gigaam-publish` uploads it and writes this file.
-enum ModelCatalog {{
+enum ModelCatalog {{  // swiftlint:disable:this type_body_length
     private typealias File = ModelRelease.File
 
     static let releases: [String: ModelRelease] = Dictionary(
