@@ -3,7 +3,8 @@ import Testing
 
 @testable import GigaAM
 
-/// A segmentation case from `segmentation.json`: probabilities on the VAD grid and the reference boundaries.
+/// A segmentation case from `segmentation.json`: probabilities on the VAD grid, the reference boundaries and the
+/// boundaries ended at speech by the fixture tool.
 struct SegmentationCase: Decodable, CustomTestStringConvertible {
     struct Settings: Decodable {
         let strictLimitDuration: Double?
@@ -16,6 +17,7 @@ struct SegmentationCase: Decodable, CustomTestStringConvertible {
     let settings: Settings
     let probabilities: [Float]
     let boundaries: [[Double]]
+    let endedBoundaries: [[Double]]
 
     var testDescription: String { name }
 
@@ -49,11 +51,16 @@ struct SegmentPlannerTests {
     func plansTheReferenceBoundaries(_ example: SegmentationCase) {
         let segments = example.planner.segments(probabilities: example.probabilities, duration: example.duration)
 
-        #expect(segments.count == example.boundaries.count)
-        for (segment, expected) in zip(segments, example.boundaries) {
-            #expect(abs(segment.lowerBound - expected[0]) < 1e-6, "start \(segment) vs \(expected)")
-            #expect(abs(segment.upperBound - expected[1]) < 1e-6, "end \(segment) vs \(expected)")
-        }
+        expectBoundaries(segments, example.boundaries)
+    }
+
+    @Test(arguments: SegmentationCase.all)
+    func endsSegmentsAtSpeechLikeTheFixtureTool(_ example: SegmentationCase) {
+        var planner = example.planner
+        planner.endsAtSpeech = true
+        let segments = planner.segments(probabilities: example.probabilities, duration: example.duration)
+
+        expectBoundaries(segments, example.endedBoundaries)
     }
 
     @Test
@@ -91,5 +98,14 @@ struct SegmentPlannerTests {
     @Test
     func noProbabilitiesPlanNoSegments() {
         #expect(SegmentPlanner(stepDuration: 0.04).segments(probabilities: [], duration: 0.01).isEmpty)
+    }
+}
+
+/// Expects `segments` to be `expected`, pairs of start and end in seconds, within the fixture rounding.
+func expectBoundaries(_ segments: [Range<Double>], _ expected: [[Double]]) {
+    #expect(segments.count == expected.count)
+    for (segment, bounds) in zip(segments, expected) {
+        #expect(abs(segment.lowerBound - bounds[0]) < 1e-6, "start \(segment) vs \(bounds)")
+        #expect(abs(segment.upperBound - bounds[1]) < 1e-6, "end \(segment) vs \(bounds)")
     }
 }

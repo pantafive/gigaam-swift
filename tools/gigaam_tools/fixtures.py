@@ -21,11 +21,12 @@ import torch
 from gigaam.preprocess import load_audio
 from gigaam.streaming import GigaAMStreaming
 from gigaam.timestamps_utils import compute_frame_shift, frames_to_words
-from gigaam.vad_utils import segment_audio_file
+from gigaam.vad_utils import segment_audio_file, speech_timestamps
 from safetensors.numpy import load_file, save_file
 
 from .clips import SAMPLE_RATE, SPEECH_CLIPS, read_wav, synthetic_clips
 from .layout import STYLE_BY_HEAD, WEIGHTS_NAME, ConvertedModel, load_mlx_weights
+from .longform import CALLABLE_VAD_STEP, SPEECH_SETTINGS, EndedLongForm, SpeechEnds
 from .tiny import (
     FEATURE_BUFFERS,
     FIRST_SEED,
@@ -64,8 +65,10 @@ class FixtureWriter:
     def write_all(self) -> None:
         torch.set_grad_enabled(False)
         self.write_features()
+
         for spec in TINY_MODELS:
             self.write_tiny_model(spec)
+
         self.write_vad()
         self.write_segmentation()
         self.write_long_form()
@@ -74,19 +77,24 @@ class FixtureWriter:
     def write_features(self) -> None:
         """Writes the clips and their features with exact and with rounded buffers, and the buffers themselves."""
         tensors = {}
+
         for name, samples in self.clips.items():
             if name != VAD_CLIP:
                 tensors[f"{name}.audio"] = samples
+
         for buffers in FEATURE_BUFFERS:
             extractor = feature_extractor(buffers)
             mel = extractor.featurizer[0]
             tensors[f"{buffers}.window"] = mel.spectrogram.window.numpy()
             tensors[f"{buffers}.filters"] = mel.mel_scale.fb.numpy()
+
             for name, samples in self.clips.items():
                 if name == VAD_CLIP:
                     continue
+
                 features, _ = extractor(torch.from_numpy(samples)[None], torch.tensor([samples.size]))
                 tensors[f"{buffers}.{name}.features"] = features[0].numpy()
+
         _save(tensors, self.output / "features.safetensors")
 
     def write_tiny_model(self, spec) -> None:
@@ -97,12 +105,15 @@ class FixtureWriter:
         """
         model = spec.build(spec.seed, self.calibration())
         recorder = DecisionRecorder(model)
+
         tensors, expected = self.capture(model, spec.single_head_style, recorder)
         if not _is_varied(expected):
             raise RuntimeError(f"{spec.identifier} is not varied at seed {spec.seed}")
+
         if hasattr(model.cfg, "streaming"):
             streaming_tensors, expected["streaming"] = self.capture_streaming(model, recorder)
             tensors |= streaming_tensors
+
         recorder.close()
         expected["long_form"] = self.long_form(model, spec.single_head_style)
 
@@ -121,13 +132,17 @@ class FixtureWriter:
         """The varied seed whose decisions win by the widest margin, that margin and the number of varied seeds."""
         calibration = self.calibration()
         margins = {}
+
         for seed in range(FIRST_SEED, FIRST_SEED + SEED_ATTEMPTS):
             margin = self._varied_margin(spec.build(seed, calibration), spec.single_head_style)
             if margin is not None:
                 margins[seed] = margin
+
         if not margins:
             raise RuntimeError(f"no seed of {spec.identifier} is varied")
+
         seed = max(margins, key=margins.get)
+
         return seed, margins[seed], len(margins)
 
     def calibration(self) -> list[torch.Tensor]:
@@ -138,10 +153,13 @@ class FixtureWriter:
         """The smallest margin of a model's greedy decisions, or None when it writes too few words on speech."""
         recorder = DecisionRecorder(model)
         _, expected = self.capture(model, single_head_style, recorder)
+
         varied = _is_varied(expected)
         if varied and hasattr(model.cfg, "streaming"):
             self.capture_streaming(model, recorder)
+
         recorder.close()
+
         return recorder.smallest if varied else None
 
     def write_vad(self) -> None:
@@ -158,24 +176,19 @@ class FixtureWriter:
         _save({f"{VAD_CLIP}.probabilities": probabilities.numpy()}, directory / "expected.safetensors")
 
     def long_form(self, model, single_head_style: str) -> dict[str, list[dict]]:
-        """The segments of the long clip that the reference `transcribe_longform` recognizes, by style.
+        """The segments of the long clip that the reference long form recognizes, ended at speech, by style.
 
-        The speech probabilities of `LONG_FORM_CASE` replace the VAD, whose random weights decide nothing. Segments
-        are recognized one at a time, as the library does, since batches pad the shorter ones.
+        The speech probabilities of `LONG_FORM_CASE` replace the VAD, whose random weights decide nothing.
         """
         path = self.audio_directory / f"{VAD_CLIP}.wav"
-        result = model.transcribe_longform(
-            str(path),
-            word_timestamps=True,
-            fr_batch_size=1,
-            vad=LONG_FORM_CASE.speech_probabilities,
-            **LONG_FORM_CASE.settings,
-        )
+        long_form = EndedLongForm(model, LONG_FORM_CASE.settings, vad=LONG_FORM_CASE.speech_probabilities)
+        result = long_form.transcribe(path, word_timestamps=True)
         results = (
             {STYLE_BY_HEAD[name]: value for name, value in result.items()}
             if isinstance(result, dict)
             else {single_head_style: result}
         )
+
         return {style: [segment_entry(segment) for segment in value.segments] for style, value in results.items()}
 
     def write_long_form(self) -> None:
@@ -201,12 +214,14 @@ class FixtureWriter:
     def capture(self, model, single_head_style: str, recorder: DecisionRecorder) -> tuple[dict[str, np.ndarray], dict]:
         tensors = {}
         recordings = {}
+
         for name in TINY_MODEL_CLIPS:
             samples = torch.from_numpy(self.clips[name])[None]
             length = torch.tensor([samples.shape[-1]])
             encoded, encoded_length = model.forward(samples, length)
             tensors[f"{name}.encoded"] = encoded[0].numpy()
             recordings[name] = {"encoded_length": int(encoded_length[0]), "heads": {}}
+
             for style, head, decoding in _heads(model, single_head_style):
                 text, tokens, frames = decoding.decode(head, encoded, encoded_length)[0]
                 tensors |= _decisions(f"{name}.{style}", recorder.take(head))
@@ -218,19 +233,23 @@ class FixtureWriter:
                     "frames": frames,
                     "words": [word_entry(word) for word in words],
                 }
+
         return tensors, {"recordings": recordings}
 
     def capture_streaming(self, model, recorder: DecisionRecorder) -> tuple[dict[str, np.ndarray], dict]:
         samples = torch.from_numpy(self.clips[STREAMING_CLIP])
         tensors = {}
         results = {}
+
         for context in model.cfg.streaming.contexts:
             lookahead = int(context.future_context_ms)
             stream = GigaAMStreaming(model, future_context_ms=lookahead, word_timestamps=True)
             packets = [stream.transcribe_partial(packet) for packet in samples.split(STREAMING_PACKET_SAMPLES)]
             packets.append(stream.flush())
+
             for name in model.heads:
                 tensors |= _decisions(f"streaming.{lookahead}.{STYLE_BY_HEAD[name]}", recorder.take(model.heads[name]))
+
             results[str(lookahead)] = {
                 "packet_samples": STREAMING_PACKET_SAMPLES,
                 "clip": STREAMING_CLIP,
@@ -246,12 +265,14 @@ class FixtureWriter:
                     for name in model.heads
                 },
             }
+
         return tensors, results
 
 
 def _heads(model, single_head_style: str) -> list[tuple[str, object, object]]:
     if hasattr(model, "heads"):
         return [(STYLE_BY_HEAD[name], model.heads[name], model.decodings[name]) for name in model.heads]
+
     return [(single_head_style, model.head, model.decoding)]
 
 
@@ -261,14 +282,17 @@ def _is_varied(expected: dict) -> bool:
     A transducer that emits many tokens per frame runs into the symbol limit on every frame, and its many decisions
     narrow the margin.
     """
+
     for name, recording in expected["recordings"].items():
         for head in recording["heads"].values():
             if len(head["tokens"]) > MAX_TOKENS_PER_FRAME * recording["encoded_length"]:
                 return False
+
             if name in SPEECH_CLIPS_FOR_VARIETY and (
                 len(head["words"]) < MIN_WORDS or len(set(head["tokens"])) < MIN_DISTINCT_TOKENS
             ):
                 return False
+
     return True
 
 
@@ -279,6 +303,7 @@ def _decisions(prefix: str, logits: torch.Tensor) -> dict[str, np.ndarray]:
     the Swift tests compare these logits and require every other class to stay below the last of them.
     """
     best = logits.reshape(-1, logits.shape[-1]).topk(min(DECISION_CLASSES, logits.shape[-1]), dim=-1)
+
     return {f"{prefix}.logits": best.values.numpy(), f"{prefix}.classes": best.indices.int().numpy()}
 
 
@@ -338,10 +363,13 @@ class SegmentationCase:
         steps = round(duration / SEGMENTATION_STEP_SECONDS)
         generator = np.random.default_rng(SEGMENTATION_SEED)
         probabilities = SILENCE_PROBABILITY_SPREAD * generator.random(steps)
+
         for start, end in speech:
             _fill(probabilities, generator, start, end, SPEECH_PROBABILITIES)
+
         for start, end in undecided or []:
             _fill(probabilities, generator, start, end, UNDECIDED_PROBABILITIES)
+
         self.probabilities = probabilities.astype(np.float32)
 
     def run(self) -> dict:
@@ -351,12 +379,18 @@ class SegmentationCase:
             _, boundaries = segment_audio_file(
                 str(silence), SAMPLE_RATE, vad=self.speech_probabilities, **self.settings
             )
+
+        speech_settings = {name: self.settings[name] for name in SPEECH_SETTINGS if name in self.settings}
+        speech = speech_timestamps(self.probabilities, CALLABLE_VAD_STEP, self.duration, **speech_settings)
+        ended = SpeechEnds(speech).apply(boundaries)
+
         return {
             "name": self.name,
             "duration": self.duration,
             "settings": self.settings,
             "probabilities": [round(float(value), TIME_DIGITS) for value in self.probabilities],
             "boundaries": [[round(start, TIME_DIGITS), round(end, TIME_DIGITS)] for start, end in boundaries],
+            "ended_boundaries": [[round(start, TIME_DIGITS), round(end, TIME_DIGITS)] for start, end in ended],
         }
 
     def speech_probabilities(self, audio) -> np.ndarray:
@@ -421,6 +455,7 @@ def _shared_class_drift(computed: dict[str, np.ndarray], committed: dict[str, np
     committed_classes = committed[f"{prefix}.classes"]
     shared = computed_classes[:, :, None] == committed_classes[:, None, :]
     differences = np.abs(computed[f"{prefix}.logits"][:, :, None] - committed[f"{prefix}.logits"][:, None, :])
+
     return float(differences[shared].max())
 
 
@@ -443,9 +478,11 @@ class FixtureComparison:
 
     def run(self) -> None:
         torch.set_grad_enabled(False)
+
         for spec in TINY_MODELS:
             self._compare_tiny_model(spec.identifier)
             self._measure_drift(spec)
+
         self._compare_segmentation()
 
     def _compare_tiny_model(self, identifier: str) -> None:
@@ -453,6 +490,7 @@ class FixtureComparison:
         new, old = _read_json(new_directory / "expected.json"), _read_json(old_directory / "expected.json")
         self._compare_decoded(identifier, _decoded_results(new), _decoded_results(old))
         new_arrays = load_file(str(new_directory / "expected.safetensors"))
+
         old_arrays = load_file(str(old_directory / "expected.safetensors"))
         if new_arrays.keys() != old_arrays.keys():
             self.differences.append(f"{identifier}: the arrays differ: {sorted(new_arrays.keys() ^ old_arrays.keys())}")
@@ -472,34 +510,43 @@ class FixtureComparison:
         recorder = DecisionRecorder(model)
         from_audio, _ = self.writer.capture(model, spec.single_head_style, recorder)
         from_encoded = {}
+
         for clip in TINY_MODEL_CLIPS:
             encoded = torch.from_numpy(committed[f"{clip}.encoded"])[None]
             length = torch.tensor([encoded.shape[-1]])
+
             for style, head, decoding in _heads(model, spec.single_head_style):
                 decoding.decode(head, encoded, length)
                 from_encoded |= _decisions(f"{clip}.{style}", recorder.take(head))
+
         recorder.close()
 
         budget = LOGIT_DRIFT_SHARE * min(DECISION_TOLERANCE_CAP, expected["decision_margin"] / 2)
         drift = 0.0
+
         for name in sorted(from_encoded):
             if not name.endswith(".classes") or not committed[name].size:
                 continue
+
             if not np.array_equal(from_encoded[name][:, 0], committed[name][:, 0]):
                 self.differences.append(f"{spec.identifier} {name}: the decisions differ on the committed weights")
             else:
                 drift = max(drift, _shared_class_drift(from_encoded, committed, name.removesuffix(".classes")))
+
         audio_drift = 0.0
+
         for name in sorted(from_audio):
             if name.endswith(".classes") and from_audio[name].shape == committed[name].shape and committed[name].size:
                 audio_drift = max(
                     audio_drift, _shared_class_drift(from_audio, committed, name.removesuffix(".classes"))
                 )
+
         share = f"{drift / budget:.0%} of the allowed {budget:.2e}"
         self.report.append(
             f"{spec.identifier}: decision logits drift {drift:.2e} on the committed weights, {share}; "
             f"{audio_drift:.2e} from audio"
         )
+
         if drift > budget:
             self.differences.append(f"{spec.identifier}: logits drift {drift:.2e} exceeds {budget:.2e}")
 
@@ -515,8 +562,10 @@ class FixtureComparison:
         if [case["name"] for case in new["cases"]] != [case["name"] for case in old["cases"]]:
             self.differences.append("segmentation: the cases differ")
             return
+
         for new_case, old_case in zip(new["cases"], old["cases"], strict=True):
             new_edges = np.array(new_case["boundaries"]).ravel()
+
             old_edges = np.array(old_case["boundaries"]).ravel()
             if new_edges.shape != old_edges.shape or not np.allclose(
                 new_edges, old_edges, atol=BOUNDARY_TOLERANCE_SECONDS
@@ -527,14 +576,18 @@ class FixtureComparison:
 def _decoded_results(expected: dict) -> dict[str, tuple]:
     """The tokens, frames, text and words of every head, offline by clip and streaming by lookahead."""
     results = {}
+
     for clip, recording in expected["recordings"].items():
         for style, head in recording["heads"].items():
             results[f"{clip} {style}"] = (head["tokens"], head["frames"], head["text"], head["words"])
+
     for style, segments in expected["long_form"].items():
         results[f"long-form {style}"] = segments
+
     for lookahead, stream in expected.get("streaming", {}).items():
         for style, head in stream["heads"].items():
             results[f"streaming {lookahead} ms {style}"] = (head["tokens"], head["frames"], head["packets"])
+
     return results
 
 
@@ -546,15 +599,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["clips", "seeds", "tiny", "compare"])
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+
     arguments = parser.parse_args()
     if arguments.command == "clips":
         audio = arguments.output / "audio"
         audio.mkdir(parents=True, exist_ok=True)
+
         for clip in SPEECH_CLIPS:
             clip.cut(audio)
     elif arguments.command == "seeds":
         torch.set_grad_enabled(False)
         writer = FixtureWriter(arguments.output)
+
         for spec in TINY_MODELS:
             seed, margin, varied = writer.search_seed(spec)
             print(f"{spec.identifier}: seed {seed}, margin {margin:.2e}, {varied} varied seeds")
@@ -563,6 +619,7 @@ def main() -> None:
         comparison.run()
         print("\n".join(comparison.report))
         print("\n".join(comparison.differences) or "The committed fixtures match the generated ones.")
+
         raise SystemExit(1 if comparison.differences else 0)
     else:
         FixtureWriter(arguments.output).write_all()

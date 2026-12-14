@@ -4,8 +4,8 @@ import Testing
 
 @testable import GigaAM
 
-/// Long-form recognition of `ru-long` against the reference `transcribe_longform`, with the speech probabilities of
-/// `long-form.json` in place of the voice activity detector.
+/// Long-form recognition of `ru-long` against the reference long form with segments ended at speech, with the speech
+/// probabilities of `long-form.json` in place of the voice activity detector.
 struct LongFormTests {
     let example: LongFormCase
 
@@ -18,15 +18,13 @@ struct LongFormTests {
     var segments: [Range<Double>] {
         var planner = SegmentPlanner(stepDuration: 0.04)
         planner.maximumDuration = example.settings.strictLimitDuration
+        planner.endsAtSpeech = true
         return planner.segments(probabilities: example.probabilities, duration: example.duration)
     }
 
     @Test
     func plansTheReferenceSegments() {
-        #expect(segments.count == example.boundaries.count)
-        for (segment, expected) in zip(segments, example.boundaries) {
-            #expect(abs(segment.lowerBound - expected[0]) < 1e-6 && abs(segment.upperBound - expected[1]) < 1e-6)
-        }
+        expectBoundaries(segments, example.endedBoundaries)
     }
 
     @Test(arguments: TinyModel.all)
@@ -67,5 +65,5 @@ struct LongFormCase: Decodable {
     let duration: Double
     let settings: Settings
     let probabilities: [Float]
-    let boundaries: [[Double]]
+    let endedBoundaries: [[Double]]
 }

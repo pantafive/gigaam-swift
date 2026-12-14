@@ -200,6 +200,7 @@ package struct Recognizer {
         var planner = SegmentPlanner(stepDuration: detector.stepDuration)
         planner.maximumDuration = options.maximumDuration
         planner.mergeGap = options.mergeGap
+        planner.endsAtSpeech = true
         let offset = range?.lowerBound ?? 0
         let duration = Double(sampleCount) / AudioReader.sampleRate
         return planner.segments(probabilities: probabilities, duration: duration).map {

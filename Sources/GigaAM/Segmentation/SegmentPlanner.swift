@@ -6,6 +6,7 @@ import Foundation
 /// Speech is found with hysteresis, speech longer than a segment is cut where speech is least probable, pieces
 /// separated by short pauses are merged and padded, and merged stretches longer than a segment are split in their
 /// longest pause. The arithmetic, including its small epsilons, follows the reference so that boundaries match it.
+/// With ``endsAtSpeech`` each segment then ends where its last speech ends.
 package struct SegmentPlanner: Sendable {
     /// The duration of one probability step in seconds.
     package var stepDuration: Double
@@ -23,6 +24,11 @@ package struct SegmentPlanner: Sendable {
     package var padding = 0.2
     /// The longest segment.
     package var maximumDuration = RecognitionModel.longestSegment
+    /// Whether each segment ends at the end of the last speech that starts in it rather than after its padding.
+    ///
+    /// GigaAM Multilingual cuts the last word before trailing silence, which the padding adds. A segment that ends
+    /// inside speech, where an over-long stretch is cut, keeps its end.
+    package var endsAtSpeech = false
 
     /// Creates a planner with the reference settings for probabilities `stepDuration` seconds apart.
     package init(stepDuration: Double) {
@@ -39,8 +45,9 @@ package struct SegmentPlanner: Sendable {
         let probabilities = probabilities.map(Double.init)
         let inner = maximumDuration - max(2 * padding, mergeGap) - 1e-3
         let margin = 0.1 * maximumDuration
+        let intervals = speech(probabilities, duration: duration)
         var pieces: [(start: Double, end: Double)] = []
-        for (start, end) in speech(probabilities, duration: duration) {
+        for (start, end) in intervals {
             let edges = [start] + cuts(start, end, probabilities: probabilities, limit: inner, margin: margin) + [end]
             for index in edges.indices.dropLast() {
                 pieces.append((edges[index], edges[index + 1]))
@@ -73,7 +80,15 @@ package struct SegmentPlanner: Sendable {
             }
             boundaries.append(start..<end)
         }
-        return boundaries
+        return endsAtSpeech ? boundaries.map { Self.ended($0, speech: intervals) } : boundaries
+    }
+
+    /// `segment` ended at the end of the last speech that starts before its end, when that is after its start.
+    private static func ended(_ segment: Range<Double>, speech: [(start: Double, end: Double)]) -> Range<Double> {
+        guard let last = speech.last(where: { $0.start < segment.upperBound }), last.end > segment.lowerBound else {
+            return segment
+        }
+        return segment.lowerBound..<min(segment.upperBound, last.end)
     }
 
     /// Speech intervals in seconds, as the reference `speech_timestamps` finds them.
