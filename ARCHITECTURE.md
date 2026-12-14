@@ -13,7 +13,7 @@ tests.
 - No Python, no network access after the model download, no global state.
 
 Out of scope: training and fine-tuning, the SSL and emotion models, ONNX, batching several recordings into one
-pass, beam search and language models. The architecture leaves room for the GigaAM Multilingual models.
+pass, beam search and language models.
 
 ## Public API
 

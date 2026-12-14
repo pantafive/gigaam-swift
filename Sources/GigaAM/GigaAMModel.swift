@@ -77,7 +77,7 @@ public struct GigaAMModel: Hashable, Sendable, CaseIterable, CustomStringConvert
     /// Russian, English, Kazakh, Kyrgyz, Uzbek, Belarusian, French, Spanish, Bashkir, Georgian, Armenian, Romanian,
     /// Turkmen, Azerbaijani, Tajik, German, Italian, Dutch, Polish, Portuguese and Tatar. Keeps English words inside
     /// Russian speech in Latin script more often than v4. Three times the size of ``v4RNNT``: a 1.6 GB download and
-    /// about 4 GB of memory while recognizing.
+    /// about 5 GB of memory while recognizing.
     public static let multilingualV2RNNT = Self(
         identifier: "multilingual-v2-rnnt",
         styles: [.formatted, .raw],

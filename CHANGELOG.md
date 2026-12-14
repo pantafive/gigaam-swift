@@ -4,7 +4,7 @@
 
 - `GigaAMModel.multilingualV2RNNT`: GigaAM Multilingual v2 with RNN-T decoders, 21 languages detected
   automatically, formatted and raw text, streaming. It keeps English words inside Russian speech in Latin script
-  more often than v4; it is a 1.6 GB download and needs about 4 GB of memory while recognizing.
+  more often than v4; it is a 1.6 GB download and needs about 5 GB of memory while recognizing.
 - `transcribe` frees the MLX buffer cache after each segment, so long recordings no longer grow the process by the
   buffers of every segment. The MLX cache limit, which other MLX models in the app share, is unchanged.
 
