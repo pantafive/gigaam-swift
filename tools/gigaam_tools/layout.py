@@ -16,7 +16,7 @@ from torch import nn
 # Version 2 requires the feature window and mel filters in the weights; the library refuses other versions.
 FORMAT_VERSION: Final = 2
 FEATURE_PREFIX: Final = "preprocessor."
-WEIGHT_PREFIXES: Final = (FEATURE_PREFIX, "encoder.", "head.", "heads.")
+WEIGHT_PREFIXES: Final = (FEATURE_PREFIX, "encoder.", "head.", "heads.", "language_embedding.", "language_fusion.")
 STYLE_BY_HEAD: Final = {"e2e": "formatted", "raw": "raw"}
 SHARED_ROTARY_PREFIX: Final = "encoder.encoder.rope_bank.tables."
 STACK_ROTARY: Final = re.compile(r"encoder\.encoder\.encoders\.\d+\.rope_bank\.tables\.(?P<table>.+)")
@@ -67,6 +67,9 @@ class ConvertedModel:
         streaming = cfg.get("streaming")
         if streaming is not None:
             manifest["streaming"] = OmegaConf.to_container(streaming, resolve=True)
+
+        if getattr(model, "language_embedding", None) is not None:
+            manifest["language_conditioning"] = OmegaConf.to_container(cfg.language_conditioning, resolve=True)
 
         return cls(_mlx_weights(model, dtype), manifest)
 

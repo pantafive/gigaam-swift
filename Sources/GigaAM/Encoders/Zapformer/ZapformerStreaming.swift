@@ -108,7 +108,7 @@ extension ZapformerEncoder {
             first += stack.layers.count
         }
         state.position += valid
-        return outputNorm(input)[..<valid]
+        return output(input)[..<valid]
     }
 
     /// The visible keys of every frame of the chunk in a stack that merges `factor` front-end frames.
@@ -168,14 +168,14 @@ extension ZapformerFrontend {
         var next: [MLXArray] = []
         for (index, convolution) in convolutions.enumerated() {
             let joined = Self.join(input, caches: caches, index: index, lengths: lengths, next: &next)
-            input = silu(convolution(index == 0 ? Self.padBands(joined) : joined, padding: 0))
+            input = activation(convolution(index == 0 ? Self.padBands(joined) : joined, padding: 0))
             if index > 0 {
                 lengths = (lengths + 1) / 2
             }
             input *= frameMask(input.dim(1), valid: lengths).reshaped(1, -1, 1, 1)
         }
         let joined = Self.join(input, caches: caches, index: 3, lengths: lengths, next: &next)
-        input += pointwise2(silu(pointwise1(depthwise(Self.padBands(joined), padding: 0))))
+        input += pointwise2(activation.left(pointwise1(depthwise(Self.padBands(joined), padding: 0))))
         caches = next
         let frames = input.dim(1)
         let flattened = input.squeezed(axis: 0).transposed(0, 2, 1).reshaped(frames, -1)
@@ -216,6 +216,9 @@ extension ZapformerStack {
         var hidden = inputScale * projected
         for (index, layer) in layers.enumerated() {
             hidden = layer.stream(hidden, rotary: rotary, geometry: geometry, cache: &caches[first + index])
+            if let modulation = modulations[index] {
+                hidden = modulation(hidden)
+            }
             bypass += residualScales[index + 1] * hidden
         }
         return input + matmul(bypass, projection)
@@ -287,7 +290,7 @@ extension ZapformerConvolution {
             let tap = depthwise.weight[0..., radius + offset, 0]
             convolved += future[offset..<(offset + frames)] * tap * MLXArray(visible, [frames, 1])
         }
-        return output(silu((convolved + mean) * sigmoid(projected[.ellipsis, width...])))
+        return output(activation((convolved + mean) * sigmoid(projected[.ellipsis, width...])))
     }
 }
 

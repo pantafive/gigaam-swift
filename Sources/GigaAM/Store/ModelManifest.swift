@@ -25,6 +25,8 @@ package struct ModelManifest: Decodable, Sendable {
     package let heads: [HeadConfiguration]
     /// The lookaheads the model streams with; empty for models that cannot stream.
     package let streamingContexts: [StreamingContext]
+    /// The language conditioning of GigaAM Multilingual; `nil` for models without it.
+    package let languageConditioning: LanguageConditioningConfiguration?
 
     /// Reads and checks the manifest of a model directory.
     package init(contentsOf url: URL) throws(GigaAMError) {
@@ -43,10 +45,14 @@ package struct ModelManifest: Decodable, Sendable {
         heads = try container.decode([HeadConfiguration].self, forKey: .heads)
         let streaming = try container.decodeIfPresent(StreamingSection.self, forKey: .streaming)
         streamingContexts = streaming?.contexts ?? []
+        languageConditioning = try container.decodeIfPresent(
+            LanguageConditioningConfiguration.self,
+            forKey: .languageConditioning,
+        )
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, identifier, preprocessor, encoder, heads, streaming
+        case formatVersion, identifier, preprocessor, encoder, heads, streaming, languageConditioning
     }
 
     private struct StreamingSection: Decodable {

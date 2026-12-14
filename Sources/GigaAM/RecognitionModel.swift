@@ -23,12 +23,21 @@ package struct RecognitionModel {
         let encoderFeatures: Int
         switch manifest.encoder {
         case .conformer(let configuration):
+            guard manifest.languageConditioning == nil else {
+                throw GigaAMError(.invalidModel, "This library version conditions only a Zapformer on the language")
+            }
             encoderFeatures = configuration.featIn
             encoder = .conformer(try ConformerEncoder(configuration, weights: weights.scoped("encoder.")))
         case .zapformer(let configuration):
             encoderFeatures = configuration.inChannels
             try Self.requireRotaryTables(configuration, preprocessor, manifest.streamingContexts)
-            encoder = .zapformer(try ZapformerEncoder(configuration, weights: weights.scoped("encoder.")))
+            encoder = .zapformer(
+                try ZapformerEncoder(
+                    configuration,
+                    languageConditioning: manifest.languageConditioning,
+                    modelWeights: weights,
+                )
+            )
         case .unsupported:
             throw GigaAMError(.invalidModel, "This library version cannot run the model's encoder")
         }

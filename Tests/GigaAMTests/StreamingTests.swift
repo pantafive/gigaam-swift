@@ -51,7 +51,11 @@ struct StreamingTests {
             Issue.record("\(name) is not a Zapformer")
             return
         }
-        let encoder = try ZapformerEncoder(configuration, weights: model.weights.scoped("encoder."))
+        let encoder = try ZapformerEncoder(
+            configuration,
+            languageConditioning: model.manifest.languageConditioning,
+            modelWeights: model.weights,
+        )
         let streaming = model.recordings.streaming
         let features = try Fixtures.arrays("features.safetensors")
         let frameSamples = model.manifest.preprocessor.hopLength * ZapformerEncoder.subsampling

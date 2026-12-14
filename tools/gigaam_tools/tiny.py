@@ -32,6 +32,7 @@ RAW_VOCABULARY: Final = [" ", "'", *string.ascii_lowercase, *"абвгдежзи
 FORMATTED_VOCABULARY: Final = [*RAW_VOCABULARY, *string.ascii_uppercase, *"АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ", *",.?!-"]
 VOCABULARY_BY_STYLE: Final = {"formatted": FORMATTED_VOCABULARY, "raw": RAW_VOCABULARY}
 CHARACTERS: Final = "characters"
+MULTILINGUAL: Final = "multilingual-zapformer"
 TOKENIZERS: Final = Path(__file__).resolve().parents[1] / "tokenizers"
 
 PREPROCESSOR: Final = {
@@ -106,6 +107,25 @@ ZAPFORMER: Final = {
     "query_head_dim": "8,8,8",
     "value_head_dim": "8,8,8",
     "window_size": [[-1, -1], [32, 0], [32, 0], [32, 0]],
+}
+
+# GigaAM Multilingual: the default swish activation, convolution in every stack, unequal feed-forward widths and
+# language conditioning whose FiLM lands in two stacks of different widths.
+MULTILINGUAL_ZAPFORMER: Final = {
+    **{key: value for key, value in ZAPFORMER.items() if key != "activation"},
+    "conv_params": "5,3,5",
+    "feedforward_multiple": "4,3,4",
+}
+
+LANGUAGE_CONDITIONING: Final = {
+    "languages": ["ru", "en", "kk"],
+    "num_slots": 4,
+    "embedding_dim": 8,
+    "default_tag": None,
+    "init": "normal",
+    "unknown_policy": "raise",
+    "film": {"enabled": True, "every_n": 2, "placement": "every_n", "layers": None},
+    "late_fusion": {"enabled": True, "hidden": 16, "fusion": "mlp", "activation": "relu", "dropout": 0.0},
 }
 
 STREAMING: Final = {"contexts": [{"future_context_ms": ms, "left_context": 32} for ms in (160, 320, 640)]}
@@ -191,18 +211,23 @@ class TinyModel:
             }
             model = GigaAMASR(OmegaConf.create(cfg))
         else:
-            width = int(ZAPFORMER["encoder_dim"].split(",")[-1])
+            encoder = MULTILINGUAL_ZAPFORMER if self.encoder == MULTILINGUAL else ZAPFORMER
+            width = int(encoder["encoder_dim"].split(",")[-1])
             e2e = _head(self.decoder, width, "formatted", self.tokenizers["formatted"])
             raw = _head(self.decoder, width, "raw", self.tokenizers["raw"])
             cfg = {
                 "model_name": self.identifier,
                 "preprocessor": PREPROCESSOR,
-                "encoder": ZAPFORMER,
+                "encoder": encoder,
                 "heads": {"e2e": e2e["head"], "raw": raw["head"]},
                 "decodings": {"e2e": e2e["decoding"], "raw": raw["decoding"]},
                 "streaming": STREAMING,
                 "encoder_autocast_dtype": "float32",
             }
+
+            if self.encoder == MULTILINGUAL:
+                cfg["language_conditioning"] = LANGUAGE_CONDITIONING
+
             model = GigaAMDualASR(OmegaConf.create(cfg))
 
         model.eval()
@@ -316,7 +341,9 @@ def word_starts(tokenizer) -> list[int]:
     return [index for index in range(len(tokenizer)) if tokenizer.id_to_str(index).startswith(WORD_START)]
 
 
-# Each tiny model has the decoder and tokenizers of a catalog model: v3 E2E CTC, v3 RNN-T, v4 CTC and v4 RNN-T.
+# Each tiny model has the decoder and tokenizers of a catalog model: v3 E2E CTC, v3 RNN-T, v4 CTC and v4 RNN-T. The
+# Multilingual v2 encoder keeps the v4 tokenizers: with its own, whose word separator is one standalone piece, no
+# seed in 200 writes enough words.
 TINY_MODELS: Final = (
     TinyModel("tiny-conformer-ctc", "conformer", "ctc", {"formatted": "v3_e2e_ctc_tokenizer.model"}, seed=95),
     TinyModel("tiny-conformer-rnnt", "conformer", "rnnt", {"raw": CHARACTERS}, seed=15),
@@ -327,6 +354,13 @@ TINY_MODELS: Final = (
         "rnnt",
         {"formatted": "v4_rnnt_e2e_tokenizer.model", "raw": "v4_rnnt_raw_tokenizer.model"},
         seed=127,
+    ),
+    TinyModel(
+        "tiny-multilingual-rnnt",
+        MULTILINGUAL,
+        "rnnt",
+        {"formatted": "v4_rnnt_e2e_tokenizer.model", "raw": "v4_rnnt_raw_tokenizer.model"},
+        seed=23,
     ),
 )
 

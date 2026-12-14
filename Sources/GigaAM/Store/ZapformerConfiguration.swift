@@ -3,8 +3,8 @@ import Foundation
 /// The GigaAM v4 encoder: a Conv2d front end and stacks of Zapformer layers at different frame rates.
 ///
 /// The library runs the offline path of the reference `ZapformerEncoder`, full attention over the whole segment.
-/// It refuses configurations whose offline path differs: causal attention outside dual mode, a non-causal front
-/// end and activations other than SiLU, which no GigaAM checkpoint has.
+/// It refuses configurations whose offline path differs: causal attention outside dual mode and a non-causal front
+/// end, which no GigaAM checkpoint has.
 package struct ZapformerConfiguration: Decodable, Sendable {
     /// Mel bands of the input features.
     package let inChannels: Int
@@ -19,6 +19,8 @@ package struct ZapformerConfiguration: Decodable, Sendable {
     /// The attention window of each trained chunk size in front-end frames, as dual-mode checkpoints pair
     /// `chunk_size` with `window_size`.
     package let attentionWindows: [Int: AttentionWindow]
+    /// The activation of the front end, the feed-forward modules and the convolution modules.
+    package let activation: ZapformerActivation
 
     /// The reference `ZapformerEncoder` default.
     private static let defaultMaxSeqLen = 10_000
@@ -26,6 +28,8 @@ package struct ZapformerConfiguration: Decodable, Sendable {
     package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try Self.requireFullContextPath(container)
+        let activation = try Self.activation(container)
+        self.activation = activation
         inChannels = try container.decode(Int.self, forKey: .inChannels)
         frontendChannels = try Self.sizes(container, .frontendChannels, count: 3)
         let downsampling = try Self.sizes(container, .downsamplingFactor, count: nil)
@@ -65,16 +69,28 @@ package struct ZapformerConfiguration: Decodable, Sendable {
                 valueDim: valueDims[index],
                 feedForwardMultiple: multiples[index],
                 convolutionKernel: kernels[index],
+                activation: activation,
             )
             try stack.validate(largestFactor: largestFactor)
             return stack
         }
     }
 
-    /// Throws unless the offline path of the reference is full attention through the causal front end with SiLU.
+    /// The reference activation, `swish` when the configuration names none.
+    private static func activation(_ container: KeyedDecodingContainer<CodingKeys>) throws -> ZapformerActivation {
+        let name = try container.decodeIfPresent(String.self, forKey: .activation) ?? "swish"
+        switch name.lowercased() {
+        case "silu":
+            return .silu
+        case "swish":
+            return .swish
+        default:
+            throw GigaAMError(.invalidModel, "Unsupported Zapformer activation \(name)")
+        }
+    }
+
+    /// Throws unless the offline path of the reference is full attention through the causal front end.
     private static func requireFullContextPath(_ container: KeyedDecodingContainer<CodingKeys>) throws {
-        let activation = try container.decodeIfPresent(String.self, forKey: .activation) ?? "swish"
-        try requireValid(activation.lowercased() == "silu", "Unsupported Zapformer activation \(activation)")
         try requireValid(
             !(try container.decodeIfPresent(Bool.self, forKey: .flashAttn) ?? false),
             "Unsupported Zapformer flash attention",
@@ -188,6 +204,8 @@ package struct ZapformerStackConfiguration: Sendable {
     package let feedForwardMultiple: Int
     /// The depthwise kernel of the convolution module; 0 means layers without convolution and second feed-forward.
     package let convolutionKernel: Int
+    /// The activation of the feed-forward and convolution modules.
+    package let activation: ZapformerActivation
 
     fileprivate func validate(largestFactor: Int) throws(GigaAMError) {
         try requireSizes(

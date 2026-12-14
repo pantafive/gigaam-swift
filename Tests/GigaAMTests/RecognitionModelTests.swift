@@ -137,6 +137,26 @@ struct RecognitionModelTests {
         }
     }
 
+    /// Language conditioning that the manifest, the weights or the reference cannot support.
+    @Test(arguments: [
+        ManifestEdit("\"fusion\"", "mlp", "gated"),
+        ManifestEdit("\"activation\"", "relu", "gelu"),
+        ManifestEdit("\"num_slots\"", "4", "3"),
+        ManifestEdit("\"embedding_dim\"", "8", "16"),
+        ManifestEdit("\"placement\"", "every_n", "sideways"),
+        ManifestEdit("\"every_n\"", "2", "1"),
+        ManifestEdit("\"default_tag\"", "null", "\"xx\""),
+        ManifestEdit("\"hidden\"", "16", "32"),
+    ])
+    func unsupportedLanguageConditioningIsInvalid(_ edit: ManifestEdit) throws {
+        let directory = try Self.model("tiny-multilingual-rnnt", with: edit)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        #expect { try RecognitionModel(contentsOf: directory) } throws: { error in
+            (error as? GigaAMError)?.code == .invalidModel
+        }
+    }
+
     /// A temporary copy of the tiny model `name` with `edit` applied to its manifest.
     private static func model(_ name: String, with edit: ManifestEdit) throws -> URL {
         let model = try Fixtures.url("tiny/\(name)/model")

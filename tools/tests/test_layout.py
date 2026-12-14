@@ -53,7 +53,7 @@ def test_weights_are_the_encoder_and_heads_with_channels_last_kernels(conversion
 def test_manifest_describes_every_head(conversion):
     spec, _, converted = conversion
     heads = converted.manifest["heads"]
-    styles = ["formatted", "raw"] if spec.encoder == "zapformer" else [spec.single_head_style]
+    styles = ["formatted", "raw"] if spec.encoder != "conformer" else [spec.single_head_style]
 
     assert sorted(head["style"] for head in heads) == styles
 
@@ -77,7 +77,7 @@ def test_manifest_keeps_the_text_of_the_unknown_piece(conversion):
 def test_manifest_keeps_streaming_contexts_of_streaming_models(conversion):
     spec, _, converted = conversion
     contexts = converted.manifest.get("streaming", {}).get("contexts", [])
-    expected = [160, 320, 640] if spec.encoder == "zapformer" else []
+    expected = [160, 320, 640] if spec.encoder != "conformer" else []
 
     assert [context["future_context_ms"] for context in contexts] == expected
 
