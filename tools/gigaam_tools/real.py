@@ -17,7 +17,7 @@ from gigaam.streaming import GigaAMStreaming
 from .clips import SAMPLE_RATE, read_wav
 from .convert import CATALOG, DEFAULT_CACHE, VAD, CatalogModel, Converter, require_no_local_file
 from .fixtures import STREAMING_CLIP, STREAMING_PACKET_SAMPLES, segment_entry, word_entry
-from .longform import EndedLongForm
+from .longform import LibraryLongForm
 
 REAL_MODEL_OUTPUT: Final = Path(__file__).resolve().parents[2] / "Tests" / "GigaAMModelTests" / "Fixtures"
 AUDIO_DIRECTORY: Final = Path(__file__).resolve().parents[2] / "Tests" / "GigaAMTests" / "Fixtures" / "audio"
@@ -30,10 +30,10 @@ HEAD_STYLES: Final = {"e2e": "formatted", "raw": "raw"}
 class RealModelReference:
     """Recognizes the speech clips, and the clips joined by pauses, with every real model of the catalog and style.
 
-    The clips are recognized whole by `transcribe`; the joined clip goes through the reference long form with the real
-    VAD and the segment ends of `EndedLongForm`, one segment per batch as the library recognizes them. Models that
-    stream also recognize one clip with `GigaAMStreaming` in packets shorter than the shortest chunk, so the reference
-    encodes one chunk per call as the library does.
+    The clips are recognized whole by `transcribe`; the joined clip goes through `LibraryLongForm` with the real VAD,
+    one segment per batch as the library recognizes them. Models that stream also recognize one clip with
+    `GigaAMStreaming` in packets shorter than the shortest chunk, so the reference encodes one chunk per call as the
+    library does.
     """
 
     def __init__(self, cache: Path = DEFAULT_CACHE, output: Path = REAL_MODEL_OUTPUT) -> None:
@@ -79,7 +79,7 @@ class RealModelReference:
                 clips = styles.setdefault(style, {"clips": {}})["clips"]
                 clips[clip] = {"text": result.text, "words": [word_entry(word) for word in result.words]}
 
-        longform = EndedLongForm(model, {}).transcribe(joined, word_timestamps=True)
+        longform = LibraryLongForm(model, {}).transcribe(joined, word_timestamps=True)
 
         for style, result in self._by_style(entry, longform).items():
             styles[style]["joined"] = [segment_entry(segment) for segment in result.segments]

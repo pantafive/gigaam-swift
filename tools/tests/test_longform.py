@@ -1,7 +1,7 @@
 import pytest
 
 from gigaam_tools.fixtures import DEFAULT_OUTPUT, LONG_FORM_CASE, VAD_CLIP
-from gigaam_tools.longform import EndedLongForm, SpeechEnds
+from gigaam_tools.longform import EndedLongForm, LibraryLongForm, SpeechEnds
 from gigaam_tools.tiny import TINY_MODELS
 
 CLIP = DEFAULT_OUTPUT / "audio" / f"{VAD_CLIP}.wav"
@@ -32,3 +32,10 @@ def test_without_padding_the_long_form_is_the_reference_one(spec, calibration):
 
     for name, result in reference_heads.items():
         assert ended_heads[name].segments == result.segments
+
+
+@pytest.mark.parametrize("spec", TINY_MODELS, ids=str)
+def test_only_the_multilingual_model_ends_segments_at_speech(spec, calibration):
+    model = spec.build(seed=spec.seed, calibration=calibration)
+
+    assert LibraryLongForm(model, {}).ends_at_speech == ("multilingual" in spec.identifier)

@@ -1,9 +1,9 @@
-"""The reference long form as the library recognizes it: every segment ends where its last speech ends.
+"""The reference long form as the library recognizes it.
 
 The reference `transcribe_longform` keeps the padding of every segment after its speech too, and GigaAM Multilingual
-cuts the last word before that trailing silence. The library ends each segment at the end of the last speech that
-starts in it, as `SpeechEnds` computes from the reference boundaries and speech intervals, and recognizes the
-segments one per batch as `transcribe_longform` does.
+cuts the last word before that trailing silence. For that model the library ends each segment at the end of the last
+speech that starts in it, as `SpeechEnds` computes from the reference boundaries and speech intervals, and recognizes
+the segments one per batch as `transcribe_longform` does.
 """
 
 from pathlib import Path
@@ -119,3 +119,28 @@ class EndedLongForm:
                 ]
 
             results[name].append(Segment(text=text, start=start, end=end, words=timed))
+
+
+class LibraryLongForm:
+    """The long form that the library recognizes with one model.
+
+    GigaAM Multilingual, the model with language conditioning, gets the segment ends of `EndedLongForm`; the other
+    models keep the segments of the reference `transcribe_longform`. Both recognize one segment per batch.
+    """
+
+    def __init__(self, model, settings: dict, vad=None) -> None:
+        self.model = model
+        self.settings = settings
+        self.vad = vad
+
+    @property
+    def ends_at_speech(self) -> bool:
+        return getattr(self.model, "language_embedding", None) is not None
+
+    def transcribe(self, path: Path, word_timestamps: bool):
+        if self.ends_at_speech:
+            return EndedLongForm(self.model, self.settings, vad=self.vad).transcribe(path, word_timestamps)
+
+        return self.model.transcribe_longform(
+            str(path), word_timestamps=word_timestamps, fr_batch_size=1, vad=self.vad, **self.settings
+        )

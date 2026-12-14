@@ -26,7 +26,7 @@ from safetensors.numpy import load_file, save_file
 
 from .clips import SAMPLE_RATE, SPEECH_CLIPS, read_wav, synthetic_clips
 from .layout import STYLE_BY_HEAD, WEIGHTS_NAME, ConvertedModel, load_mlx_weights
-from .longform import CALLABLE_VAD_STEP, SPEECH_SETTINGS, EndedLongForm, SpeechEnds
+from .longform import CALLABLE_VAD_STEP, SPEECH_SETTINGS, LibraryLongForm, SpeechEnds
 from .tiny import (
     FEATURE_BUFFERS,
     FIRST_SEED,
@@ -176,12 +176,12 @@ class FixtureWriter:
         _save({f"{VAD_CLIP}.probabilities": probabilities.numpy()}, directory / "expected.safetensors")
 
     def long_form(self, model, single_head_style: str) -> dict[str, list[dict]]:
-        """The segments of the long clip that the reference long form recognizes, ended at speech, by style.
+        """The segments of the long clip that the library long form recognizes, by style.
 
         The speech probabilities of `LONG_FORM_CASE` replace the VAD, whose random weights decide nothing.
         """
         path = self.audio_directory / f"{VAD_CLIP}.wav"
-        long_form = EndedLongForm(model, LONG_FORM_CASE.settings, vad=LONG_FORM_CASE.speech_probabilities)
+        long_form = LibraryLongForm(model, LONG_FORM_CASE.settings, vad=LONG_FORM_CASE.speech_probabilities)
         result = long_form.transcribe(path, word_timestamps=True)
         results = (
             {STYLE_BY_HEAD[name]: value for name, value in result.items()}

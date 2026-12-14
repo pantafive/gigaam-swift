@@ -12,6 +12,14 @@ package struct RecognitionModel {
     let features: LogMelSpectrogram
     let encoder: Encoder
 
+    /// Whether voice activity segments end where their speech ends instead of after their padding.
+    ///
+    /// GigaAM Multilingual, the model with language conditioning, cuts the last word before trailing silence. The
+    /// other models keep the segments of the reference long form, and with them its output.
+    package var endsSegmentsAtSpeech: Bool {
+        manifest.languageConditioning != nil
+    }
+
     /// Loads `gigaam.json` and `model.safetensors` from a model directory.
     package init(contentsOf directory: URL) throws(GigaAMError) {
         manifest = try ModelManifest(contentsOf: directory.appending(path: "gigaam.json"))

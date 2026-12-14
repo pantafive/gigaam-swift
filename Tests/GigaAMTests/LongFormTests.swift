@@ -4,8 +4,9 @@ import Testing
 
 @testable import GigaAM
 
-/// Long-form recognition of `ru-long` against the reference long form with segments ended at speech, with the speech
-/// probabilities of `long-form.json` in place of the voice activity detector.
+/// Long-form recognition of `ru-long` against the reference `transcribe_longform`, with segments ended at speech for
+/// the multilingual model, and with the speech probabilities of `long-form.json` in place of the voice activity
+/// detector.
 struct LongFormTests {
     let example: LongFormCase
 
@@ -15,16 +16,17 @@ struct LongFormTests {
         example = try decoder.decode(LongFormCase.self, from: Data(contentsOf: Fixtures.url("long-form.json")))
     }
 
-    var segments: [Range<Double>] {
+    func segments(endingAtSpeech endsAtSpeech: Bool) -> [Range<Double>] {
         var planner = SegmentPlanner(stepDuration: 0.04)
         planner.maximumDuration = example.settings.strictLimitDuration
-        planner.endsAtSpeech = true
+        planner.endsAtSpeech = endsAtSpeech
         return planner.segments(probabilities: example.probabilities, duration: example.duration)
     }
 
     @Test
     func plansTheReferenceSegments() {
-        expectBoundaries(segments, example.endedBoundaries)
+        expectBoundaries(segments(endingAtSpeech: false), example.boundaries)
+        expectBoundaries(segments(endingAtSpeech: true), example.endedBoundaries)
     }
 
     @Test(arguments: TinyModel.all)
@@ -32,13 +34,14 @@ struct LongFormTests {
         let model = try TinyModel(name)
         let recognizer = try Recognizer(contentsOf: model.directoryWithDetector())
         let input = AudioInput.file(try Fixtures.url("audio/\(example.clip).wav"))
+        let planned = segments(endingAtSpeech: recognizer.model.endsSegmentsAtSpeech)
 
         for (styleName, reference) in model.recordings.longForm {
             let style: TranscriptStyle = styleName == "formatted" ? .formatted : .raw
             var reporter = ProgressReporter { _ in }
             let transcript = try await recognizer.recognize(
                 input,
-                segments: segments,
+                segments: planned,
                 style: style,
                 reporter: &reporter,
             )
@@ -65,5 +68,6 @@ struct LongFormCase: Decodable {
     let duration: Double
     let settings: Settings
     let probabilities: [Float]
+    let boundaries: [[Double]]
     let endedBoundaries: [[Double]]
 }

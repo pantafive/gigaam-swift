@@ -26,8 +26,7 @@ package struct SegmentPlanner: Sendable {
     package var maximumDuration = RecognitionModel.longestSegment
     /// Whether each segment ends at the end of the last speech that starts in it rather than after its padding.
     ///
-    /// GigaAM Multilingual cuts the last word before trailing silence, which the padding adds. A segment that ends
-    /// inside speech, where an over-long stretch is cut, keeps its end.
+    /// A segment that ends inside speech, where an over-long stretch is cut, keeps its end.
     package var endsAtSpeech = false
 
     /// Creates a planner with the reference settings for probabilities `stepDuration` seconds apart.
