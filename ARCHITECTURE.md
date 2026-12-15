@@ -8,7 +8,8 @@ tests.
 ## Goals
 
 - A small public API that third-party apps can adopt and that survives changes of the model architectures.
-- Output identical to the reference implementation on the same weights: the same text, the same word times.
+- Output identical to the reference implementation on the same weights: the same text, the same word times. GigaAM
+  Multilingual differs in where segments of long audio end (see Long audio).
 - Recognition of recordings of any length with word timestamps, and streaming recognition of live audio.
 - No Python, no network access after the model download, no global state.
 
@@ -89,9 +90,17 @@ at most the limit minus the larger of the pause and twice the padding, minus 1 m
 about half a segment or longer; as the pause nears the limit, they shrink towards zero, and above the limit the
 reference fails.
 
+GigaAM Multilingual often drops the last word of a segment that ends in the padding after speech, in the reference
+long form as in the library. For that model the library ends each segment where its speech ends: at the end of the
+last speech interval that starts before the segment ends and ends after it starts. A segment cut inside speech keeps
+its end. The rule applies wherever the VAD segments, `Segmentation.ranges` longer than 30 seconds included. On a
+Russian recording with pauses it halves the word error rate of Multilingual, from 13.3 % to 6.7 %, and leaves a mixed
+Russian and English one unchanged. The v3 and v4 models keep the reference ends and with them the reference output:
+the same rule helps some of them and hurts others, for example v3 CTC from 6.7 % to 13.3 % on the first recording.
+
 Trade-offs: every model download includes the 5 MB VAD weights, and segmentation of long audio adds a pass of a
 five-layer Conformer of width 128. In exchange segment borders fall into pauses, silence costs no recognition, and
-the output matches the reference long-form transcription. Speech that runs longer than the limit without a pause
+the output of v3 and v4 matches the reference long-form transcription. Speech that runs longer than the limit without a pause
 is cut where the VAD is least sure of speech, as in the reference, and that cut may split a word. The rejected
 alternatives were rejecting long audio like the reference, which pushes segmentation into every app, and fixed
 30-second windows with overlap, which need heuristic word merging at borders and recognize silence.
@@ -343,7 +352,8 @@ Two tiers keep the pull request job fast without skipping tests:
    them at the commit pinned in `Tests/fixtures.revision`.
 2. `GigaAMModelTests`, with the real weights: each model, in each style it has, transcribes the speech clips whole
    and the clips joined by pauses through the VAD, and must give the texts, words, segment bounds and times of the
-   reference `transcribe` and `transcribe_longform` (`gigaam-reference` writes them). The tests read the models
+   reference `transcribe` and `transcribe_longform` (`gigaam-reference` writes them). For Multilingual the long
+   form is the reference recognition of the segments ended at speech, as the library ends them. The tests read the models
    that `gigaam-convert` wrote from `GIGAAM_MODELS`, or download the pinned releases through `ModelStore` into
    `GIGAAM_MODEL_STORE`, and fail without either, as does a model missing from that directory, so a run that lost
    the variable cannot pass; tier 1 runs pass `-skip-testing:GigaAMModelTests`. The `models` job downloads them,
@@ -388,7 +398,8 @@ Long-form recognition is compared with the reference `transcribe_longform` on `r
 probabilities in place of the VAD (`long-form.json`) and a segment limit of 8 s, so that speech is merged, cut and
 split. The reference runs one segment per batch for the fixture, as the library does, since batches pad shorter
 segments. Segment bounds match within 1e-6 and texts exactly; the reference rounds word times to milliseconds and
-the library does not, so words match within 5e-4.
+the library does not, so words match within 5e-4. The tiny Multilingual model is compared with the reference
+recognition of the segments ended at speech (`ended_boundaries`).
 
 Streaming is compared with `GigaAMStreaming` fed `ru-short` in packets of 2,400 samples, shorter than the shortest
 chunk. On the tiny v4 models, for every lookahead and head, the tokens, their frames and the words of every packet

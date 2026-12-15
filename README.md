@@ -3,7 +3,8 @@
 Speech recognition with the [GigaAM](https://github.com/salute-developers/GigaAM) models on Apple Silicon, in Swift,
 built on [MLX](https://github.com/ml-explore/mlx-swift). Russian, English and 19 more languages, word timestamps,
 recordings of any length and streaming recognition of live audio, with output identical to the reference
-implementation.
+implementation. One exception: GigaAM Multilingual ends each segment of long audio where its speech ends, which keeps
+the last word before a pause that the reference drops.
 
 > **Status:** 0.3.0. Until 1.0 a minor release may change the API and says so in [CHANGELOG.md](CHANGELOG.md);
 > the design is in [ARCHITECTURE.md](ARCHITECTURE.md).

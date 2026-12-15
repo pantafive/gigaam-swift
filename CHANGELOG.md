@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- GigaAM Multilingual ends each segment found by voice activity detection where its speech ends, not after the
+  detector's padding, which keeps the last word before a pause that the model dropped. The v3 and v4 models keep the
+  reference segments and output.
+
 ## 0.3.0
 
 - `GigaAMModel.multilingualV2RNNT`: GigaAM Multilingual v2 with RNN-T decoders, 21 languages detected

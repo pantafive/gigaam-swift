@@ -93,7 +93,8 @@ public struct Segmentation: Hashable, Sendable {
     ///
     /// Silence and non-speech sounds are not recognized, so they cannot produce spurious words. Speech that runs
     /// longer than `maximumSegmentDuration` without a pause is cut where the detector is least sure of speech,
-    /// which may split a word.
+    /// which may split a word. With ``GigaAMModel/multilingualV2RNNT`` a segment ends where its speech ends; other
+    /// models keep the detector's padding after it, as the reference does.
     ///
     /// - Parameters:
     ///   - maximumSegmentDuration: The longest segment to recognize in one pass, from 1 to 30 seconds. Shorter

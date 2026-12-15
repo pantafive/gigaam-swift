@@ -78,6 +78,9 @@ public struct GigaAMModel: Hashable, Sendable, CaseIterable, CustomStringConvert
     /// Turkmen, Azerbaijani, Tajik, German, Italian, Dutch, Polish, Portuguese and Tatar. Keeps English words inside
     /// Russian speech in Latin script more often than v4. Three times the size of ``v4RNNT``: a 1.6 GB download and
     /// about 5 GB of memory while recognizing.
+    ///
+    /// Unlike the reference long form, segments found by voice activity detection end where their speech ends
+    /// instead of after the detector's padding: this model often drops the last word before such padding.
     public static let multilingualV2RNNT = Self(
         identifier: "multilingual-v2-rnnt",
         styles: [.formatted, .raw],
