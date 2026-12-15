@@ -5,8 +5,9 @@ public import Foundation
 /// The model recognizes at most 30 seconds of audio in one pass. The default,
 /// ``automatic(maximumSegmentDuration:minimumPauseDuration:)``, recognizes short audio whole, as the reference
 /// implementation's `transcribe` does, and splits longer audio at pauses found by the GigaAM voice activity
-/// detector, as its `transcribe_longform` does. Apps that already know where speech is, for example from their own
-/// voice activity detection or speaker diarization, pass those time ranges with ``ranges(_:)`` instead.
+/// detector, as its `transcribe_longform` does; with ``GigaAMModel/multilingualV2RNNT`` those segments end where
+/// their speech ends. Apps that already know where speech is, for example from their own voice activity detection or
+/// speaker diarization, pass those time ranges with ``ranges(_:)`` instead.
 public struct Segmentation: Hashable, Sendable {
     private enum Strategy: Hashable {
         case automatic(VoiceActivity)
@@ -118,7 +119,8 @@ public struct Segmentation: Hashable, Sendable {
     ///
     /// Each range of 30 seconds or less becomes one ``Transcript/Segment``, in the order given. A longer range is
     /// split into several segments at pauses found by the voice activity detector, which drops the silence between
-    /// them; a longer range where the detector finds no speech is split into equal parts of at most 30 seconds.
+    /// them, as ``voiceActivity(maximumSegmentDuration:minimumPauseDuration:)`` does; a longer range where the
+    /// detector finds no speech is split into equal parts of at most 30 seconds.
     /// Parts of a range outside the audio are ignored.
     ///
     /// - Parameter ranges: The stretches of speech to recognize.
