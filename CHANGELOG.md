@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Progress reaches 1 only when the transcript is ready. Before, ranges that ended in an empty range reported 1
+  before recognizing it, and a cancellation could still follow.
+
 ## 0.3.0
 
 - `GigaAMModel.multilingualV2RNNT`: GigaAM Multilingual v2 with RNN-T decoders, 21 languages detected

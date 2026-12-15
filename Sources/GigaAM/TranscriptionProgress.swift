@@ -15,7 +15,7 @@ public struct TranscriptionProgress: Hashable, Sendable {
 
 /// Turns the steps of a transcription into reports of a growing ``TranscriptionProgress``.
 ///
-/// Each report is larger than the one before, and the last one is exactly 1.
+/// Each report is larger than the one before, and only the last one is 1.
 package struct ProgressReporter {
     /// The share of the progress that voice activity detection fills when it runs.
     ///
@@ -45,9 +45,12 @@ package struct ProgressReporter {
     }
 
     /// Records the share of the segment duration that is recognized.
+    ///
+    /// A whole share reports nothing: segments without duration may still follow it, so only ``finish()`` reports 1.
     package mutating func recognize(_ fraction: Double) {
+        guard fraction < 1 else { return }
         let start = detectionDuration > 0 ? Self.detectionShare : 0
-        send(start + (1 - start) * min(fraction, 1))
+        send(start + (1 - start) * fraction)
     }
 
     /// Reports that the transcription is complete.

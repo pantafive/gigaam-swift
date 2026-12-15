@@ -41,7 +41,10 @@ struct RealModelTests {
         #expect(transcript.segments.map(\.text) == reference.joined.map(\.text), "\(model) texts")
         let values = progress.values
         #expect(zip(values, values.dropFirst()).allSatisfy { $0 < $1 } && values.last == 1, "\(model) progress")
-        #expect(values.filter { $0 > 0.05 }.count == transcript.segments.count, "\(model) progress")
+        #expect(
+            values.filter { $0 > ProgressReporter.detectionShare }.count == transcript.segments.count,
+            "\(model) progress",
+        )
         for (segment, expected) in zip(transcript.segments, reference.joined) {
             #expect(abs(segment.start - expected.start) <= RealModels.timeTolerance, "\(model) \(segment)")
             #expect(abs(segment.end - expected.end) <= RealModels.timeTolerance, "\(model) \(segment)")
