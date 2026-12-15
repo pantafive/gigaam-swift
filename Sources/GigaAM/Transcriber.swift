@@ -52,7 +52,7 @@ public actor Transcriber {
     ///   - store: The store that holds the model.
     ///   - language: The languages of the speech, for ``GigaAMModel/multilingualV2RNNT``: codes joined by `-`,
     ///     such as `"ru-en"` for Russian speech with English words, each weighing the same. `nil` detects the
-    ///     language automatically. The v3 and v4 models ignore it.
+    ///     language automatically, the default tag of the published model. The v3 and v4 models ignore it.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/modelNotDownloaded`` when the store lacks the
     ///   model, ``GigaAMError/Code/invalidModel`` when its files are damaged, or
     ///   ``GigaAMError/Code/unsupportedLanguage`` when `language` has a code the model does not know.
@@ -70,7 +70,8 @@ public actor Transcriber {
     ///
     /// - Parameters:
     ///   - directory: The model directory.
-    ///   - language: The languages of the speech, as for ``init(model:store:language:)``; models without language
+    ///   - language: The languages of the speech, as for ``init(model:store:language:)``. `nil` uses the default
+    ///     tag in the model's `gigaam.json`, automatic detection when it names none. Models without language
     ///     conditioning ignore it.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/invalidModel`` when the directory does not hold
     ///   a model this library version can run, or ``GigaAMError/Code/unsupportedLanguage`` when `language` has a
