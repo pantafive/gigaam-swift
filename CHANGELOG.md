@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - `Transcriber(model:store:language:)` and `Transcriber(contentsOf:language:)` take a language hint for GigaAM
   Multilingual, such as `"ru-en"`, in place of automatic detection. `nil`, the default, keeps automatic detection,
