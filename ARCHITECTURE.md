@@ -25,7 +25,7 @@ phase that implements them. The surface:
 | `GigaAMModel` | The catalog of supported checkpoints: `v3CTC`, `v3RNNT`, `v3E2ECTC`, `v3E2ERNNT`, `v4CTC`, `v4RNNT`, `multilingualV2RNNT`. |
 | `TranscriptStyle` | `formatted` (punctuation, casing, digits; the reference `e2e` head) or `raw` (lowercase words). |
 | `ModelStore` | A directory of downloaded models; downloads pinned revisions and verifies SHA-256 digests. |
-| `Transcriber` | An actor that holds one loaded model and recognizes files, PCM buffers and sample arrays. |
+| `Transcriber` | An actor that holds one loaded model, optionally conditioned on a language hint, and recognizes files, PCM buffers and sample arrays. |
 | `Segmentation` | How audio is split into passes of at most 30 s: whole when short, at pauses found by voice activity detection, or at caller ranges. |
 | `Transcript` | Segments with text, start and end, and timed words. |
 | `TranscriptionProgress` | The complete share of a transcription, reported through an optional `progress` closure of `transcribe`. |
@@ -59,6 +59,15 @@ for a style its checkpoint lacks throws `unsupportedStyle`. The alternative, a s
 an app that needs both styles from v4 load the weights twice. With a style per call it loads them once but still
 runs the encoder once per style; a method that returns every requested style from one encoder pass, as the
 reference long-form path does, can be added without breaking the API when an app needs it.
+
+**Language hint.** Multilingual conditions its encoder on a language embedding, by default the automatic slot.
+`Transcriber(model:store:language:)` takes a tag such as `"ru-en"`, read as the reference reads `language`: codes
+joined by `-`, each distinct code weighing the same. The FiLM scales and shifts and the late-fusion bias are computed
+from the embedding at load, so a hint costs nothing per call, and a different hint needs another transcriber, which
+loads the weights again. A hint per call would keep one copy of the weights for several languages, but it would move
+that conditioning into every call and stream; it can be added without breaking the initializer. A code the model does
+not know throws `unsupportedLanguage`. The v3 and v4 models have no language conditioning and ignore the hint, so an
+app can pass its language setting to every model.
 
 **Streaming capability.** Streaming exists only for v4 models. `Transcriber.makeStream(lookahead:)` throws
 `unsupportedLookahead` for v3 and for lookaheads other than 160, 320 and 640 ms; `GigaAMModel.streamingLookaheads`
@@ -129,7 +138,7 @@ Encoders, from the reference configurations:
 - **Zapformer (Multilingual v2)**: the same structure with front-end channels 16, 64 and 128, stacks of 7, 12 and
   6 layers of widths 1024, 1280 and 1024, and the reference `swish` activations (two shifted SiLUs) in place of
   SiLU. A language embedding scales and shifts the output of every fourth layer (FiLM) and feeds a late-fusion
-  MLP after the encoder norm. The library uses the automatic-language embedding, the checkpoint's default.
+  MLP after the encoder norm. The embedding mixes the slots of a language tag, by default the automatic slot.
 
 Decoders, both greedy as in the reference: CTC takes the argmax per frame and collapses repeats and blanks;
 RNN-T runs a one-layer LSTM predictor of width 320 and a joint network, emitting at most 10 symbols per frame.
@@ -338,13 +347,15 @@ Two tiers keep the pull request job fast without skipping tests:
    architectures but tiny random weights (two layers, width 32), generated and run through the reference by the
    fixture tool. The tool moves every parameter off the value the reference initializes it to, so a unit scale or norm weight the port ignores changes the outputs. Each tiny model has the decoder and tokenizers of a catalog model (v3 E2E CTC, v3 RNN-T, v4 CTC,
    v4 RNN-T), so both decoders meet both character and SentencePiece vocabularies. They exercise every code path,
-   including the converter's layout mapping, with about 7.5 MB of fixtures. The fixtures live in
+   including the converter's layout mapping, with about 7.5 MB of fixtures. The tiny Multilingual model also
+   records its outputs with the hint `ru-en`, which changes some of its decisions. The fixtures live in
    [gigaam-swift-fixtures](https://github.com/pantafive/gigaam-swift-fixtures), and `scripts/fetch-fixtures.sh` copies
    them at the commit pinned in `Tests/fixtures.revision`.
 2. `GigaAMModelTests`, with the real weights: each model, in each style it has, transcribes the speech clips whole
    and the clips joined by pauses through the VAD, and must give the texts, words, segment bounds and times of the
-   reference `transcribe` and `transcribe_longform` (`gigaam-reference` writes them). The tests read the models
-   that `gigaam-convert` wrote from `GIGAAM_MODELS`, or download the pinned releases through `ModelStore` into
+   reference `transcribe` and `transcribe_longform` (`gigaam-reference` writes them). Multilingual also recognizes
+   the clips with the hint `ru-en`. The tests read the models that `gigaam-convert` wrote from `GIGAAM_MODELS`, or
+   download the pinned releases through `ModelStore` into
    `GIGAAM_MODEL_STORE`, and fail without either, as does a model missing from that directory, so a run that lost
    the variable cannot pass; tier 1 runs pass `-skip-testing:GigaAMModelTests`. The `models` job downloads them,
    on pushes to `main` and on manual dispatch, with the store cached.
