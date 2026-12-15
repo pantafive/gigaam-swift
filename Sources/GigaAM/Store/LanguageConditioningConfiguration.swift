@@ -3,7 +3,8 @@ import Foundation
 /// The language conditioning of GigaAM Multilingual: a language embedding that scales and shifts the output of
 /// some encoder layers (FiLM) and feeds a late-fusion network after the encoder.
 ///
-/// The library conditions on the model's default tag, which for the published checkpoints is the automatic slot.
+/// The library conditions on the app's language hint, or on the model's default tag, which for the published
+/// checkpoints is the automatic slot.
 package struct LanguageConditioningConfiguration: Decodable, Sendable {
     /// The language codes in slot order; slot 0 is the automatic language.
     package let languages: [String]
@@ -34,13 +35,17 @@ package struct LanguageConditioningConfiguration: Decodable, Sendable {
 
     /// The slot weights of `defaultTag`; an empty tag means the automatic slot, as in the reference.
     package func defaultSlots() throws(GigaAMError) -> [Float] {
-        try slots(of: defaultTag.flatMap { $0.isEmpty ? nil : $0 } ?? "auto")
+        do {
+            return try slots(of: defaultTag.flatMap { $0.isEmpty ? nil : $0 } ?? "auto")
+        } catch {
+            throw GigaAMError(.invalidModel, "The model's default language tag is invalid", underlyingError: error)
+        }
     }
 
     /// The slot weights of `tag` as the reference `LanguageEmbedding` reads it.
     ///
     /// A tag is codes joined by `-`, or a JSON list of such tags. Each distinct code weighs the same, and the weights
-    /// sum to 1.
+    /// sum to 1. A tag with an unknown code or no code throws ``GigaAMError/Code/unsupportedLanguage``.
     package func slots(of tag: String) throws(GigaAMError) -> [Float] {
         var codes: [Substring] = []
         for value in try Self.values(of: tag) {
@@ -57,11 +62,13 @@ package struct LanguageConditioningConfiguration: Decodable, Sendable {
         for code in codes {
             let name = code.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let slot = slots[name == "kz" ? "kk" : name] else {
-                throw GigaAMError(.invalidModel, "The language tag \(tag) has the unknown code \(name)")
+                throw GigaAMError(.unsupportedLanguage, "The language tag \(tag) has the unknown code \(name)")
             }
             weights[slot] += 1
         }
-        try requireValid(!codes.isEmpty, "The language tag \(tag) has no code")
+        guard !codes.isEmpty else {
+            throw GigaAMError(.unsupportedLanguage, "The language tag \(tag) has no code")
+        }
         let total = weights.reduce(0, +)
         return weights.map { $0 / total }
     }
@@ -75,7 +82,7 @@ package struct LanguageConditioningConfiguration: Decodable, Sendable {
             return try JSONDecoder().decode([String].self, from: Data(tag.utf8))
         } catch {
             throw GigaAMError(
-                .invalidModel,
+                .unsupportedLanguage,
                 "The language tag \(tag) is not a JSON list of tags",
                 underlyingError: error,
             )

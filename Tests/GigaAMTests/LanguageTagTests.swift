@@ -23,10 +23,19 @@ struct LanguageTagTests {
     }
 
     @Test(arguments: ["ru--en", "xx", "[1]", "[]", "[ru]"])
-    func malformedTagsAreInvalid(tag: String) throws {
+    func malformedTagsAreUnsupported(tag: String) throws {
         let configuration = try Self.configuration(defaultTag: nil)
 
         #expect { try configuration.slots(of: tag) } throws: { error in
+            (error as? GigaAMError)?.code == .unsupportedLanguage
+        }
+    }
+
+    @Test
+    func aMalformedDefaultTagIsAnInvalidModel() throws {
+        let configuration = try Self.configuration(defaultTag: "xx")
+
+        #expect { try configuration.defaultSlots() } throws: { error in
             (error as? GigaAMError)?.code == .invalidModel
         }
     }

@@ -24,6 +24,23 @@ struct RealModelTests {
         }
     }
 
+    @Test(arguments: RealModels.cases.filter { $0.identifier.hasPrefix("multilingual") })
+    func languageHintsMatchTheReference(_ model: RealModels.Case) async throws {
+        let reference = try RealModels.reference(model)
+        #expect(!reference.hints.isEmpty, "\(model) has no hints")
+        for (tag, clips) in reference.hints {
+            let transcriber = try await RealModels.transcriber(model.identifier, language: tag)
+            for (clip, expected) in clips {
+                let url = RealModels.audio(clip)
+                let transcript = try await transcriber.transcribe(contentsOf: url, style: model.style)
+                let segment = try #require(transcript.segments.first, "\(model) \(tag) \(clip)")
+                #expect(transcript.segments.count == 1, "\(model) \(tag) \(clip)")
+                #expect(segment.text == expected.text, "\(model) \(tag) \(clip) text")
+                expectSameWords(segment.words, expected.words, "\(model) \(tag) \(clip)")
+            }
+        }
+    }
+
     @Test(arguments: RealModels.cases)
     func longAudioMatchesTheReferenceLongForm(_ model: RealModels.Case) async throws {
         let reference = try RealModels.reference(model)
@@ -165,6 +182,8 @@ enum RealModels {
 
     struct Model: Decodable, Sendable {
         let clips: [String: Clip]
+        /// The clips recognized with a language hint, by tag; empty for models without language conditioning.
+        let hints: [String: [String: Clip]]
         let joined: [Segment]
         /// Streaming recognition by lookahead in milliseconds; empty for models that cannot stream.
         let streaming: [String: StreamingRecording]
@@ -172,6 +191,7 @@ enum RealModels {
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: ModelKey.self)
             clips = try container.decode([String: Clip].self, forKey: .clips)
+            hints = try container.decodeIfPresent([String: [String: Clip]].self, forKey: .hints) ?? [:]
             joined = try container.decode([Segment].self, forKey: .joined)
             streaming = try container.decodeIfPresent([String: StreamingRecording].self, forKey: .streaming) ?? [:]
         }
@@ -185,16 +205,16 @@ enum RealModels {
     }
 
     /// Loads a converted model from `GIGAAM_MODELS`, or downloads the pinned release into `GIGAAM_MODEL_STORE`.
-    static func transcriber(_ identifier: String) async throws -> Transcriber {
+    static func transcriber(_ identifier: String, language: String? = nil) async throws -> Transcriber {
         if let directory {
             let url = directory.appending(path: identifier)
             try #require(FileManager.default.fileExists(atPath: url.path), "\(identifier) is not in GIGAAM_MODELS")
-            return try await Transcriber(contentsOf: url)
+            return try await Transcriber(contentsOf: url, language: language)
         }
         let store = try #require(store, "Set GIGAAM_MODELS to the output of gigaam-convert or GIGAAM_MODEL_STORE")
         let model = try #require(GigaAMModel(identifier: identifier), "\(identifier) is not a catalog model")
         try await store.download(model)
-        return try await Transcriber(model: model, store: store)
+        return try await Transcriber(model: model, store: store, language: language)
     }
 
     static func reference() throws -> Reference {
@@ -241,9 +261,9 @@ enum RealModels {
     }
 }
 
-/// The keys of a model's reference, for ``RealModels/Model`` with an optional streaming reference.
+/// The keys of a model's reference, for ``RealModels/Model`` with optional hint and streaming references.
 private enum ModelKey: String, CodingKey {
-    case clips, joined, streaming
+    case clips, hints, joined, streaming
 }
 
 /// Collects progress reports, which arrive on the transcriber's queue.

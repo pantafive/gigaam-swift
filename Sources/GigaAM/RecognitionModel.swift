@@ -12,8 +12,9 @@ package struct RecognitionModel {
     let features: LogMelSpectrogram
     let encoder: Encoder
 
-    /// Loads `gigaam.json` and `model.safetensors` from a model directory.
-    package init(contentsOf directory: URL) throws(GigaAMError) {
+    /// Loads `gigaam.json` and `model.safetensors` from a model directory, conditioned on the `language` tag when the
+    /// model has language conditioning; other models ignore it.
+    package init(contentsOf directory: URL, language: String? = nil) throws(GigaAMError) {
         manifest = try ModelManifest(contentsOf: directory.appending(path: "gigaam.json"))
         let weights = try ModelWeights(contentsOf: directory.appending(path: "model.safetensors"))
         let preprocessor = manifest.preprocessor
@@ -35,6 +36,7 @@ package struct RecognitionModel {
                 try ZapformerEncoder(
                     configuration,
                     languageConditioning: manifest.languageConditioning,
+                    language: language,
                     modelWeights: weights,
                 )
             )

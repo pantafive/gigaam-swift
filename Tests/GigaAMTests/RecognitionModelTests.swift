@@ -35,6 +35,37 @@ struct RecognitionModelTests {
         }
     }
 
+    /// The hint changes some decisions of the tiny model, so a model that ignored it would fail.
+    @Test
+    func languageHintsRecognizeLikeTheReference() throws {
+        let model = try TinyModel("tiny-multilingual-rnnt")
+        let features = try Fixtures.arrays("features.safetensors")
+        for (tag, recordings) in model.recordings.hints {
+            let recognizer = try RecognitionModel(
+                contentsOf: try Fixtures.url("tiny/tiny-multilingual-rnnt/model"),
+                language: tag,
+            )
+            var changed = false
+            for (style, head) in recognizer.heads {
+                let styleName = style == .formatted ? "formatted" : "raw"
+                for clip in TinyModel.clips {
+                    let label = "\(tag) \(clip) \(styleName)"
+                    let audio = try #require(features["\(clip).audio"])
+                    let reference = try #require(recordings[clip]?.heads[styleName])
+
+                    let decoded = head.decode(recognizer.encode(audio))
+                    #expect(decoded.tokens == reference.tokens, "\(label) tokens")
+                    #expect(decoded.frames == reference.frames, "\(label) frames")
+                    let segment = recognizer.recognize(audio, style: style)
+                    #expect(segment.text == reference.text, "\(label) text")
+                    expectSameWords(segment.words, reference.words, label)
+                    changed = changed || reference.tokens != model.recordings.recordings[clip]?.heads[styleName]?.tokens
+                }
+            }
+            #expect(changed, "\(tag) changes no decision")
+        }
+    }
+
     @Test
     func offsetMovesEveryTime() throws {
         let recognizer = try RecognitionModel(contentsOf: try Fixtures.url("tiny/tiny-conformer-ctc/model"))

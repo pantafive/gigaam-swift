@@ -27,4 +27,32 @@ struct ZapformerEncoderTests {
             )
         }
     }
+
+    @Test
+    func languageHintsMatchTheReference() throws {
+        let model = try TinyModel("tiny-multilingual-rnnt")
+        guard case .zapformer(let configuration) = model.manifest.encoder else {
+            Issue.record("The tiny Multilingual model has no Zapformer encoder")
+            return
+        }
+        let features = try Fixtures.arrays("features.safetensors")
+        #expect(!model.recordings.hints.isEmpty)
+        for tag in model.recordings.hints.keys {
+            let encoder = try ZapformerEncoder(
+                configuration,
+                languageConditioning: model.manifest.languageConditioning,
+                language: tag,
+                modelWeights: model.weights,
+            )
+            for clip in TinyModel.clips {
+                let encoded = encoder(try #require(features["\(model.recordings.featureBuffers).\(clip).features"]))
+                expectClose(
+                    encoded.transposed(),
+                    try model.expected("\(tag).\(clip).encoded"),
+                    within: .encoderOutput,
+                    "\(tag) \(clip)",
+                )
+            }
+        }
+    }
 }

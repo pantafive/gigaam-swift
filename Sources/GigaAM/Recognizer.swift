@@ -38,13 +38,14 @@ package struct Recognizer {
     package let model: RecognitionModel
     package let detector: VoiceActivityDetector
 
-    /// Loads a model directory with the voice activity detector in its `vad` subdirectory.
-    package init(contentsOf directory: URL) throws(GigaAMError) {
+    /// Loads a model directory with the voice activity detector in its `vad` subdirectory, conditioned on the
+    /// `language` tag when the model has language conditioning.
+    package init(contentsOf directory: URL, language: String? = nil) throws(GigaAMError) {
         let detectorDirectory = directory.appending(path: "vad")
         guard FileManager.default.fileExists(atPath: detectorDirectory.path) else {
             throw GigaAMError(.invalidModel, "The model directory has no voice activity detector in vad/")
         }
-        model = try RecognitionModel(contentsOf: directory)
+        model = try RecognitionModel(contentsOf: directory, language: language)
         detector = try VoiceActivityDetector(contentsOf: detectorDirectory)
     }
 
