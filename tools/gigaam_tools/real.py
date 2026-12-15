@@ -16,7 +16,7 @@ from gigaam.streaming import GigaAMStreaming
 
 from .clips import SAMPLE_RATE, read_wav
 from .convert import CATALOG, DEFAULT_CACHE, VAD, CatalogModel, Converter, require_no_local_file
-from .fixtures import STREAMING_CLIP, STREAMING_PACKET_SAMPLES, segment_entry, word_entry
+from .fixtures import LANGUAGE_HINT, STREAMING_CLIP, STREAMING_PACKET_SAMPLES, segment_entry, word_entry
 
 REAL_MODEL_OUTPUT: Final = Path(__file__).resolve().parents[2] / "Tests" / "GigaAMModelTests" / "Fixtures"
 AUDIO_DIRECTORY: Final = Path(__file__).resolve().parents[2] / "Tests" / "GigaAMTests" / "Fixtures" / "audio"
@@ -29,8 +29,9 @@ HEAD_STYLES: Final = {"e2e": "formatted", "raw": "raw"}
 class RealModelReference:
     """Recognizes the speech clips, and the clips joined by pauses, with every real model of the catalog and style.
 
-    The clips are recognized whole by `transcribe`; the joined clip goes through `transcribe_longform` with the real
-    VAD, one segment per batch as the library recognizes them. Models that stream also recognize one clip with
+    The clips are recognized whole by `transcribe`, and models with language conditioning recognize them again with
+    `LANGUAGE_HINT`. The joined clip goes through `transcribe_longform` with the real VAD, one segment per batch as
+    the library recognizes them. Models that stream also recognize one clip with
     `GigaAMStreaming` in packets shorter than the shortest chunk, so the reference encodes one chunk per call as the
     library does.
     """
@@ -76,7 +77,10 @@ class RealModelReference:
 
             for style, result in results.items():
                 clips = styles.setdefault(style, {"clips": {}})["clips"]
-                clips[clip] = {"text": result.text, "words": [word_entry(word) for word in result.words]}
+                clips[clip] = self._clip_entry(result)
+
+        for style, hinted in self._hints(entry, model).items():
+            styles[style]["hints"] = hinted
 
         longform = model.transcribe_longform(str(joined), word_timestamps=True, fr_batch_size=1)
 
@@ -87,6 +91,27 @@ class RealModelReference:
             styles[style]["streaming"] = streamed
 
         return styles
+
+    def _hints(self, entry: CatalogModel, model: object) -> dict:
+        """The clips recognized with `LANGUAGE_HINT`, by style and tag; empty without language conditioning."""
+
+        if getattr(model, "language_embedding", None) is None:
+            return {}
+
+        styles: dict = {}
+
+        for clip in CLIPS:
+            path = str(AUDIO_DIRECTORY / f"{clip}.wav")
+            results = self._by_style(entry, model.transcribe(path, word_timestamps=True, language=LANGUAGE_HINT))
+
+            for style, result in results.items():
+                styles.setdefault(style, {}).setdefault(LANGUAGE_HINT, {})[clip] = self._clip_entry(result)
+
+        return styles
+
+    @staticmethod
+    def _clip_entry(result: object) -> dict:
+        return {"text": result.text, "words": [word_entry(word) for word in result.words]}
 
     def _streaming(self, entry: CatalogModel, model: object) -> dict:
         """The text and words of every packet and of the flush, by style and lookahead in milliseconds."""

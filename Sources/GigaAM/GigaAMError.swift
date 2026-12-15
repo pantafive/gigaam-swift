@@ -76,6 +76,9 @@ public struct GigaAMError: Error, Sendable, LocalizedError, CustomStringConverti
         /// The model cannot stream with the requested lookahead, or cannot stream at all.
         public static let unsupportedLookahead = Self("unsupportedLookahead")
 
+        /// The language hint names a language the model does not know, or is not a valid tag.
+        public static let unsupportedLanguage = Self("unsupportedLanguage")
+
         /// The task that ran the operation was cancelled.
         public static let cancelled = Self("cancelled")
     }

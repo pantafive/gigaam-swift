@@ -62,6 +62,8 @@ struct TinyModel {
         let featureBuffers: String
         let decisionMargin: Float
         let recordings: [String: Recording]
+        /// The clips recognized with a language hint, by tag; empty for models without language conditioning.
+        let hints: [String: [String: Recording]]
         let longForm: [String: [Segment]]
         /// Streaming recognition by lookahead in milliseconds; empty for models that cannot stream.
         let streaming: [String: StreamingRecording]
@@ -72,6 +74,7 @@ struct TinyModel {
             featureBuffers = try container.decode(String.self, forKey: .featureBuffers)
             decisionMargin = try container.decode(Float.self, forKey: .decisionMargin)
             recordings = try container.decode([String: Recording].self, forKey: .recordings)
+            hints = try container.decodeIfPresent([String: [String: Recording]].self, forKey: .hints) ?? [:]
             longForm = try container.decode([String: [Segment]].self, forKey: .longForm)
             streaming = try container.decodeIfPresent([String: StreamingRecording].self, forKey: .streaming) ?? [:]
         }
@@ -129,5 +132,5 @@ struct TinyModel {
 
 /// The keys of `expected.json`, for ``TinyModel/Recordings`` with an optional streaming reference.
 private enum RecordingsKey: String, CodingKey {
-    case seed, featureBuffers, decisionMargin, recordings, longForm, streaming
+    case seed, featureBuffers, decisionMargin, recordings, hints, longForm, streaming
 }

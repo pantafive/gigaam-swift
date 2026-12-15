@@ -1,7 +1,7 @@
 import Foundation
 import MLX
 
-/// The language conditioning of GigaAM Multilingual for its default tag, as the reference `LanguageFiLM` and
+/// The language conditioning of GigaAM Multilingual for one language tag, as the reference `LanguageFiLM` and
 /// `LanguageLateFusion` compute it.
 ///
 /// The embedding is fixed, so the FiLM scales and shifts and the embedding's share of the late-fusion input are
@@ -11,9 +11,11 @@ struct LanguageConditioning {
     let modulations: [Int: Modulation]
     let fusion: LateFusion?
 
-    /// Reads the embedding and late-fusion weights from `weights` and the FiLM projections from `encoderWeights`.
+    /// Reads the embedding and late-fusion weights from `weights` and the FiLM projections from `encoderWeights`, and
+    /// conditions on `language`, or on the model's default tag when it is `nil`.
     init(
         _ configuration: LanguageConditioningConfiguration,
+        language: String?,
         layerWidths: [Int],
         encoderWidth: Int,
         weights: ModelWeights,
@@ -21,8 +23,13 @@ struct LanguageConditioning {
     ) throws(GigaAMError) {
         let dimension = configuration.embeddingDim
         let table = try weights("language_embedding.weight", shape: [configuration.numSlots, dimension])
-        let slots = MLXArray(try configuration.defaultSlots())
-        let embedding = matmul(slots, table)
+        let slots: [Float]
+        if let language {
+            slots = try configuration.slots(of: language)
+        } else {
+            slots = try configuration.defaultSlots()
+        }
+        let embedding = matmul(MLXArray(slots), table)
         var modulations: [Int: Modulation] = [:]
         for layer in try configuration.filmLayers(of: layerWidths.count) {
             let width = layerWidths[layer]

@@ -5,14 +5,14 @@ built on [MLX](https://github.com/ml-explore/mlx-swift). Russian, English and 19
 recordings of any length and streaming recognition of live audio, with output identical to the reference
 implementation.
 
-> **Status:** 0.3.1. Until 1.0 a minor release may change the API and says so in [CHANGELOG.md](CHANGELOG.md);
+> **Status:** 0.4.0. Until 1.0 a minor release may change the API and says so in [CHANGELOG.md](CHANGELOG.md);
 > the design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Usage
 
 ```swift
 // Package.swift
-.package(url: "https://github.com/pantafive/gigaam-swift", from: "0.3.1")
+.package(url: "https://github.com/pantafive/gigaam-swift", from: "0.4.0")
 ```
 
 ```swift
@@ -43,12 +43,19 @@ print(update.finalizedWords, update.pendingText)
 
 | Model | Languages | Text | Streaming |
 | --- | --- | --- | --- |
-| `.multilingualV2RNNT` | 21 languages, detected automatically | formatted and raw | yes |
+| `.multilingualV2RNNT` | 21 languages, detected automatically or hinted | formatted and raw | yes |
 | `.v4RNNT`, `.v4CTC` | Russian, English | formatted and raw | yes |
 | `.v3E2ERNNT`, `.v3E2ECTC` | Russian | formatted | no |
 | `.v3RNNT`, `.v3CTC` | Russian | raw | no |
 
 Formatted text has punctuation, capitalization and digits; raw text is lowercase words.
+
+Multilingual detects the language by default. When an app knows the languages of the speech, it passes them as a
+hint when it loads the model, as language codes joined by `-`:
+
+```swift
+let transcriber = try await Transcriber(model: .multilingualV2RNNT, store: store, language: "ru-en")
+```
 
 `ModelStore` downloads the converted weights from Hugging Face, `pantafive/gigaam-<model>-mlx` (for example
 [gigaam-v4-rnnt-mlx](https://huggingface.co/pantafive/gigaam-v4-rnnt-mlx)), at the revision each library version

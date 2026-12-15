@@ -47,13 +47,20 @@ public actor Transcriber {
 
     /// Loads a model that `store` has already downloaded.
     ///
+    /// - Parameters:
+    ///   - model: The model to load.
+    ///   - store: The store that holds the model.
+    ///   - language: The languages of the speech, for ``GigaAMModel/multilingualV2RNNT``: codes joined by `-`,
+    ///     such as `"ru-en"` for Russian speech with English words, each weighing the same. `nil` detects the
+    ///     language automatically, the default tag of the published model. The v3 and v4 models ignore it.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/modelNotDownloaded`` when the store lacks the
-    ///   model, or ``GigaAMError/Code/invalidModel`` when its files are damaged.
-    public init(model: GigaAMModel, store: ModelStore = .default) async throws(GigaAMError) {
+    ///   model, ``GigaAMError/Code/invalidModel`` when its files are damaged, or
+    ///   ``GigaAMError/Code/unsupportedLanguage`` when `language` has a code the model does not know.
+    public init(model: GigaAMModel, store: ModelStore = .default, language: String? = nil) async throws(GigaAMError) {
         guard store.isDownloaded(model), let directory = store.url(of: model) else {
             throw GigaAMError(.modelNotDownloaded, "\(store.directory.path) does not hold \(model)")
         }
-        try await self.init(contentsOf: directory)
+        try await self.init(contentsOf: directory, language: language)
     }
 
     /// Loads a model from a directory in the library's model format, such as a converted fine-tuned checkpoint.
@@ -61,14 +68,21 @@ public actor Transcriber {
     /// The directory holds the model's `gigaam.json` and `model.safetensors`, and the voice activity detector in
     /// the same format in its `vad` subdirectory, as `gigaam-convert` writes them.
     ///
+    /// - Parameters:
+    ///   - directory: The model directory.
+    ///   - language: The languages of the speech, as for ``init(model:store:language:)``. `nil` uses the default
+    ///     tag in the model's `gigaam.json`, automatic detection when it names none. Models without language
+    ///     conditioning ignore it.
     /// - Throws: ``GigaAMError`` with code ``GigaAMError/Code/invalidModel`` when the directory does not hold
-    ///   a model this library version can run.
-    public init(contentsOf directory: URL) async throws(GigaAMError) {
+    ///   a model this library version can run, or ``GigaAMError/Code/unsupportedLanguage`` when `language` has a
+    ///   code the model does not know.
+    public init(contentsOf directory: URL, language: String? = nil) async throws(GigaAMError) {
         let queue = DispatchSerialQueue(label: "GigaAM.Transcriber")
         let loaded = await withCheckedContinuation { (continuation: CheckedContinuation<LoadResult, Never>) in
             queue.async {
                 do throws(GigaAMError) {
-                    continuation.resume(returning: .success(LoadedRecognizer(try Recognizer(contentsOf: directory))))
+                    let recognizer = try Recognizer(contentsOf: directory, language: language)
+                    continuation.resume(returning: .success(LoadedRecognizer(recognizer)))
                 } catch {
                     continuation.resume(returning: .failure(error))
                 }

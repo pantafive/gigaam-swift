@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- `Transcriber(model:store:language:)` and `Transcriber(contentsOf:language:)` take a language hint for GigaAM
+  Multilingual, such as `"ru-en"`, in place of automatic detection. `nil`, the default, keeps automatic detection,
+  the v3 and v4 models ignore the hint, and a code the model does not know throws the new `unsupportedLanguage`.
+  Existing calls compile unchanged.
+
 ## 0.3.1
 
 - Progress reaches 1 only when the transcript is ready. Before, ranges that ended in an empty range reported 1

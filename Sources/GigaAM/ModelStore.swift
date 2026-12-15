@@ -24,7 +24,7 @@ public struct ModelStore: Hashable, Sendable {
 
     /// The store in the `GigaAM` subdirectory of the user's caches directory.
     ///
-    /// The system may delete caches when storage runs low; ``Transcriber/init(model:store:)`` then reports
+    /// The system may delete caches when storage runs low; ``Transcriber/init(model:store:language:)`` then reports
     /// ``GigaAMError/Code/modelNotDownloaded`` and the app downloads the model again. A cleaner that deletes some
     /// files of a model but not its directory makes it report ``GigaAMError/Code/invalidModel`` instead; the app
     /// then removes ``directory``, which deletes every model of the store, and downloads the model again.

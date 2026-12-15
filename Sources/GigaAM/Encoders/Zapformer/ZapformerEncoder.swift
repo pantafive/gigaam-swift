@@ -14,18 +14,20 @@ package struct ZapformerEncoder {
     /// The late fusion of GigaAM Multilingual after the output norm.
     let fusion: LanguageConditioning.LateFusion?
 
-    /// The encoder of a model with `modelWeights`, conditioned on the language when the model's manifest has
-    /// `languageConditioning`.
+    /// The encoder of a model with `modelWeights`, conditioned on `language`, or on the model's default tag when it is
+    /// `nil`, when the model's manifest has `languageConditioning`.
     package init(
         _ configuration: ZapformerConfiguration,
         languageConditioning: LanguageConditioningConfiguration?,
+        language: String? = nil,
         modelWeights: ModelWeights,
     ) throws(GigaAMError) {
         let weights = modelWeights.scoped("encoder.")
-        var language: LanguageConditioning?
+        var conditioning: LanguageConditioning?
         if let languageConditioning {
-            language = try LanguageConditioning(
+            conditioning = try LanguageConditioning(
                 languageConditioning,
+                language: language,
                 layerWidths: configuration.stacks.flatMap { Array(repeating: $0.width, count: $0.layers) },
                 encoderWidth: configuration.embedDim,
                 weights: modelWeights,
@@ -33,7 +35,7 @@ package struct ZapformerEncoder {
             )
         }
         width = configuration.embedDim
-        fusion = language?.fusion
+        fusion = conditioning?.fusion
         attentionWindows = configuration.attentionWindows
         frontend = try ZapformerFrontend(configuration, weights: weights.scoped("encoder_embed."))
         // The stacks share one bank of rotary tables. The checkpoint also holds a copy of a stack's table under the
@@ -56,7 +58,7 @@ package struct ZapformerEncoder {
                     stack,
                     embedDim: configuration.embedDim,
                     rotary: rotary,
-                    modulations: (first..<first + stack.layers).map { language?.modulations[$0] },
+                    modulations: (first..<first + stack.layers).map { conditioning?.modulations[$0] },
                     weights: weights.scoped("encoder.encoders.\(index)."),
                 )
             )

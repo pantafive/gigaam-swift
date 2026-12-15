@@ -45,6 +45,8 @@ MAX_TOKENS_PER_FRAME: Final = 1.5
 DECISION_CLASSES: Final = 8
 STREAMING_CLIP: Final = "ru-short"
 STREAMING_PACKET_SAMPLES: Final = 2_400
+# The language tag that models with language conditioning also recognize with, besides their default.
+LANGUAGE_HINT: Final = "ru-en"
 VAD_CLIP: Final = "ru-long"
 RESAMPLING_CLIP: Final = "ru-short-44k-stereo"
 RESAMPLING_SECONDS: Final = 2
@@ -100,6 +102,12 @@ class FixtureWriter:
         tensors, expected = self.capture(model, spec.single_head_style, recorder)
         if not _is_varied(expected):
             raise RuntimeError(f"{spec.identifier} is not varied at seed {spec.seed}")
+
+        if getattr(model, "language_embedding", None) is not None:
+            hint_tensors, hint = self.capture(model, spec.single_head_style, recorder, LANGUAGE_HINT)
+            tensors |= hint_tensors
+            expected["hints"] = {LANGUAGE_HINT: hint["recordings"]}
+
         if hasattr(model.cfg, "streaming"):
             streaming_tensors, expected["streaming"] = self.capture_streaming(model, recorder)
             tensors |= streaming_tensors
@@ -198,18 +206,23 @@ class FixtureWriter:
         cases = [case.run() for case in SEGMENTATION_CASES]
         _write_json(self.output / "segmentation.json", {"step_seconds": SEGMENTATION_STEP_SECONDS, "cases": cases})
 
-    def capture(self, model, single_head_style: str, recorder: DecisionRecorder) -> tuple[dict[str, np.ndarray], dict]:
+    def capture(
+        self, model, single_head_style: str, recorder: DecisionRecorder, language: str | None = None
+    ) -> tuple[dict[str, np.ndarray], dict]:
+        """Recognizes every clip, conditioned on `language` when given; its tensors then start with the tag."""
         tensors = {}
         recordings = {}
+        prefix = f"{language}." if language else ""
+
         for name in TINY_MODEL_CLIPS:
             samples = torch.from_numpy(self.clips[name])[None]
             length = torch.tensor([samples.shape[-1]])
-            encoded, encoded_length = model.forward(samples, length)
-            tensors[f"{name}.encoded"] = encoded[0].numpy()
+            encoded, encoded_length = model.forward(samples, length, language)
+            tensors[f"{prefix}{name}.encoded"] = encoded[0].numpy()
             recordings[name] = {"encoded_length": int(encoded_length[0]), "heads": {}}
             for style, head, decoding in _heads(model, single_head_style):
                 text, tokens, frames = decoding.decode(head, encoded, encoded_length)[0]
-                tensors |= _decisions(f"{name}.{style}", recorder.take(head))
+                tensors |= _decisions(f"{prefix}{name}.{style}", recorder.take(head))
                 frame_shift = compute_frame_shift(samples.shape[-1], int(encoded_length[0]))
                 words = frames_to_words(decoding.tokenizer, tokens, frames, frame_shift)
                 recordings[name]["heads"][style] = {
@@ -472,12 +485,18 @@ class FixtureComparison:
         recorder = DecisionRecorder(model)
         from_audio, _ = self.writer.capture(model, spec.single_head_style, recorder)
         from_encoded = {}
-        for clip in TINY_MODEL_CLIPS:
-            encoded = torch.from_numpy(committed[f"{clip}.encoded"])[None]
-            length = torch.tensor([encoded.shape[-1]])
-            for style, head, decoding in _heads(model, spec.single_head_style):
-                decoding.decode(head, encoded, length)
-                from_encoded |= _decisions(f"{clip}.{style}", recorder.take(head))
+
+        prefixes = [""] + [f"{tag}." for tag in expected.get("hints", {})]
+
+        for prefix in prefixes:
+            for clip in TINY_MODEL_CLIPS:
+                encoded = torch.from_numpy(committed[f"{prefix}{clip}.encoded"])[None]
+                length = torch.tensor([encoded.shape[-1]])
+
+                for style, head, decoding in _heads(model, spec.single_head_style):
+                    decoding.decode(head, encoded, length)
+                    from_encoded |= _decisions(f"{prefix}{clip}.{style}", recorder.take(head))
+
         recorder.close()
 
         budget = LOGIT_DRIFT_SHARE * min(DECISION_TOLERANCE_CAP, expected["decision_margin"] / 2)
@@ -525,11 +544,17 @@ class FixtureComparison:
 
 
 def _decoded_results(expected: dict) -> dict[str, tuple]:
-    """The tokens, frames, text and words of every head, offline by clip and streaming by lookahead."""
+    """The tokens, frames, text and words of every head, offline by clip and hint and streaming by lookahead."""
     results = {}
     for clip, recording in expected["recordings"].items():
         for style, head in recording["heads"].items():
             results[f"{clip} {style}"] = (head["tokens"], head["frames"], head["text"], head["words"])
+
+    for tag, recordings in expected.get("hints", {}).items():
+        for clip, recording in recordings.items():
+            for style, head in recording["heads"].items():
+                results[f"{tag} {clip} {style}"] = (head["tokens"], head["frames"], head["text"], head["words"])
+
     for style, segments in expected["long_form"].items():
         results[f"long-form {style}"] = segments
     for lookahead, stream in expected.get("streaming", {}).items():

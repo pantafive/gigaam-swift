@@ -1,7 +1,7 @@
 /// A GigaAM speech recognition checkpoint that the library can download and run.
 ///
 /// Pick a model by its static member, for example ``v4RNNT``, and pass it to
-/// ``ModelStore/download(_:progress:)`` and ``Transcriber/init(model:store:)``.
+/// ``ModelStore/download(_:progress:)`` and ``Transcriber/init(model:store:language:)``.
 /// New models appear as new static members in minor releases; existing identifiers never change meaning.
 ///
 /// Version 4 models recognize Russian and English and produce both ``TranscriptStyle/formatted``
@@ -74,10 +74,12 @@ public struct GigaAMModel: Hashable, Sendable, CaseIterable, CustomStringConvert
 
     /// GigaAM Multilingual v2 with RNN-T decoders; 21 languages detected automatically, both styles, streaming.
     ///
-    /// Russian, English, Kazakh, Kyrgyz, Uzbek, Belarusian, French, Spanish, Bashkir, Georgian, Armenian, Romanian,
-    /// Turkmen, Azerbaijani, Tajik, German, Italian, Dutch, Polish, Portuguese and Tatar. Keeps English words inside
-    /// Russian speech in Latin script more often than v4. Three times the size of ``v4RNNT``: a 1.6 GB download and
-    /// about 5 GB of memory while recognizing.
+    /// Russian (`ru`), English (`en`), Kazakh (`kk`), Kyrgyz (`ky`), Uzbek (`uz`), Belarusian (`be`), French (`fr`),
+    /// Spanish (`es`), Bashkir (`ba`), Georgian (`ka`), Armenian (`hy`), Romanian (`ro`), Turkmen (`tk`), Azerbaijani
+    /// (`az`), Tajik (`tg`), German (`de`), Italian (`it`), Dutch (`nl`), Polish (`pl`), Portuguese (`pt`) and Tatar
+    /// (`tt`); the codes name them in the `language` hint of ``Transcriber/init(model:store:language:)``. Keeps
+    /// English words inside Russian speech in Latin script more often than v4. Three times the size of ``v4RNNT``: a
+    /// 1.6 GB download and about 5 GB of memory while recognizing.
     public static let multilingualV2RNNT = Self(
         identifier: "multilingual-v2-rnnt",
         styles: [.formatted, .raw],

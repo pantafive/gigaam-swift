@@ -26,6 +26,31 @@ struct TranscriberTests {
     }
 
     @Test
+    func unknownLanguagesAreUnsupported() async throws {
+        let directory = try TinyModel("tiny-multilingual-rnnt").directoryWithDetector()
+
+        for language in ["xx", "ru-xx", "ru--en", ""] {
+            await #expect {
+                try await Transcriber(contentsOf: directory, language: language)
+            } throws: { error in
+                (error as? GigaAMError)?.code == .unsupportedLanguage
+            }
+        }
+    }
+
+    /// Models without language conditioning load with any hint, as without one.
+    @Test(arguments: ["tiny-conformer-ctc", "tiny-zapformer-rnnt"])
+    func modelsWithoutLanguagesIgnoreTheHint(_ name: String) async throws {
+        let directory = try TinyModel(name).directoryWithDetector()
+        let url = try Fixtures.url("audio/ru-short.wav")
+
+        let hinted = try await Transcriber(contentsOf: directory, language: "xx").transcribe(contentsOf: url)
+        let plain = try await Transcriber(contentsOf: directory).transcribe(contentsOf: url)
+
+        #expect(hinted == plain)
+    }
+
+    @Test
     func samplesAndFilesGiveTheSameTranscript() async throws {
         let transcriber = try await Self.transcriber()
         let samples = try Fixtures.recording("ru-short")
