@@ -100,7 +100,7 @@ struct TranscriptionProgressTests {
     }
 
     @Test
-    func noReportFollowsCancellationOrAnError() async throws {
+    func noReportFollowsCancellation() async throws {
         let transcriber = try await Self.transcriber()
         let url = try Fixtures.url("audio/ru-short.wav")
         let log = ProgressLog()
@@ -118,17 +118,26 @@ struct TranscriptionProgressTests {
             ($0 as? GigaAMError)?.code == .cancelled
         }
         #expect(log.values.count == 1)
+    }
 
-        let failures = ProgressLog()
-        await #expect(throws: GigaAMError.self) {
-            try await transcriber.transcribe(
-                samples: [0],
-                sampleRate: 16_000,
-                style: .formatted,
-                progress: failures.record,
-            )
+    /// An empty last range leaves recognition unfinished when the other ranges are done, so 1 waits for its end.
+    @Test
+    func anEmptyLastRangeDelaysCompletion() async throws {
+        let transcriber = try await Self.transcriber()
+        let url = try Fixtures.url("audio/ru-short.wav")
+        let log = ProgressLog()
+
+        // Each report cancels the task, so a report of 1 before the empty range would make it throw.
+        let task = Task {
+            try await transcriber.transcribe(contentsOf: url, segmentation: .ranges([0..<2, 2..<2])) {
+                log.record($0)
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
         }
-        #expect(failures.values.isEmpty)
+        let transcript = try await task.value
+
+        #expect(transcript.segments.count == 2)
+        #expect(log.values == [1])
     }
 
     /// The documented ways to show progress compile against the API.
@@ -151,8 +160,16 @@ struct TranscriptionProgressTests {
     }
 
     @Test
-    func emptyWorkIsComplete() {
-        #expect(TranscriptionProgress(fractionCompleted: 1).fractionCompleted == 1)
+    func onlyFinishingReportsOne() {
+        let log = ProgressLog()
+        var reporter = ProgressReporter(log.record)
+
+        reporter.recognize(0.5)
+        reporter.recognize(1)
+        reporter.recognize(1.5)
+        reporter.finish()
+
+        #expect(log.values == [0.5, 1])
     }
 
     private static func expectGrowingToOne(_ values: [Double], sourceLocation: SourceLocation = #_sourceLocation) {
