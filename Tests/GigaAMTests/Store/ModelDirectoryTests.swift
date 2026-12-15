@@ -186,7 +186,10 @@ struct ModelDirectoryTests {
         let url = directory.appending(path: "model.safetensors")
         var arrays = try loadArrays(url: url)
         arrays[renamed] = arrays.removeValue(forKey: original) ?? MLXArray.zeros([2])
-        try save(arrays: arrays, url: url)
+        // The arrays may still read the file they came from, so they are written beside it and then replace it.
+        let edited = directory.appending(path: "edited.safetensors")
+        try save(arrays: arrays, url: edited)
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: edited)
 
         await #expect {
             try await Transcriber(contentsOf: directory)
