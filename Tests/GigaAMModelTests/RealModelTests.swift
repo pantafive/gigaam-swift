@@ -113,10 +113,12 @@ enum RealModels {
         Case(identifier: "v4-ctc", style: .raw),
         Case(identifier: "v4-rnnt", style: .formatted),
         Case(identifier: "v4-rnnt", style: .raw),
+        Case(identifier: "multilingual-v2-rnnt", style: .formatted),
+        Case(identifier: "multilingual-v2-rnnt", style: .raw),
     ]
 
     /// The cases of the models that stream.
-    static let streamingCases = cases.filter { $0.identifier.hasPrefix("v4") }
+    static let streamingCases = cases.filter { !$0.identifier.hasPrefix("v3") }
 
     /// The reference rounds times to microseconds.
     static let timeTolerance = 1e-6
