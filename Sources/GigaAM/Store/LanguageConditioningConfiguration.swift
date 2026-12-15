@@ -32,24 +32,54 @@ package struct LanguageConditioningConfiguration: Decodable, Sendable {
         try requireValid(languages.count < numSlots, "The language conditioning has more languages than slots")
     }
 
-    /// The slot weights of `defaultTag` as the reference `LanguageEmbedding` reads a tag: codes joined by `-`, each
-    /// weighing the same, normalized to sum 1.
+    /// The slot weights of `defaultTag`; an empty tag means the automatic slot, as in the reference.
     package func defaultSlots() throws(GigaAMError) -> [Float] {
+        try slots(of: defaultTag.flatMap { $0.isEmpty ? nil : $0 } ?? "auto")
+    }
+
+    /// The slot weights of `tag` as the reference `LanguageEmbedding` reads it.
+    ///
+    /// A tag is codes joined by `-`, or a JSON list of such tags. Each distinct code weighs the same, and the weights
+    /// sum to 1.
+    package func slots(of tag: String) throws(GigaAMError) -> [Float] {
+        var codes: [Substring] = []
+        for value in try Self.values(of: tag) {
+            let joined = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            for code in joined.split(separator: "-", omittingEmptySubsequences: false) where !codes.contains(code) {
+                codes.append(code)
+            }
+        }
         var slots: [String: Int] = ["auto": 0]
         for (index, code) in languages.enumerated() {
             slots[code] = index + 1
         }
         var weights = [Float](repeating: 0, count: numSlots)
-        for code in (defaultTag ?? "auto").lowercased().split(separator: "-") {
-            let name = code.trimmingCharacters(in: .whitespaces)
+        for code in codes {
+            let name = code.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let slot = slots[name == "kz" ? "kk" : name] else {
-                throw GigaAMError(.invalidModel, "The default language tag has the unknown code \(name)")
+                throw GigaAMError(.invalidModel, "The language tag \(tag) has the unknown code \(name)")
             }
             weights[slot] += 1
         }
+        try requireValid(!codes.isEmpty, "The language tag \(tag) has no code")
         let total = weights.reduce(0, +)
-        try requireValid(total > 0, "The default language tag is empty")
         return weights.map { $0 / total }
+    }
+
+    /// The tags in `tag`, which is one tag or a JSON list of tags.
+    private static func values(of tag: String) throws(GigaAMError) -> [String] {
+        guard tag.hasPrefix("[") else {
+            return [tag]
+        }
+        do {
+            return try JSONDecoder().decode([String].self, from: Data(tag.utf8))
+        } catch {
+            throw GigaAMError(
+                .invalidModel,
+                "The language tag \(tag) is not a JSON list of tags",
+                underlyingError: error,
+            )
+        }
     }
 
     /// The encoder layers, counted across stacks, whose output FiLM conditions, given `layers` in all.
