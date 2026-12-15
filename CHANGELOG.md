@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Progress reaches 1 only when the transcript is ready. Before, ranges that ended in an empty range reported 1
   before recognizing it, and a cancellation could still follow.

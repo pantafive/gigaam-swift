@@ -5,14 +5,14 @@ built on [MLX](https://github.com/ml-explore/mlx-swift). Russian, English and 19
 recordings of any length and streaming recognition of live audio, with output identical to the reference
 implementation.
 
-> **Status:** 0.3.0. Until 1.0 a minor release may change the API and says so in [CHANGELOG.md](CHANGELOG.md);
+> **Status:** 0.3.1. Until 1.0 a minor release may change the API and says so in [CHANGELOG.md](CHANGELOG.md);
 > the design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Usage
 
 ```swift
 // Package.swift
-.package(url: "https://github.com/pantafive/gigaam-swift", from: "0.3.0")
+.package(url: "https://github.com/pantafive/gigaam-swift", from: "0.3.1")
 ```
 
 ```swift
