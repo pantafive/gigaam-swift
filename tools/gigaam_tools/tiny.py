@@ -47,6 +47,14 @@ PREPROCESSOR: Final = {
     "center": False,
 }
 
+# The v4 checkpoints spell out the mel band limits that v3 and Multilingual leave at the same defaults.
+# The symbols a v4 transducer emits per frame at most, which v3 leaves to the reference default; Multilingual v2 is
+# stricter.
+MAX_SYMBOLS: Final = 10
+MULTILINGUAL_MAX_SYMBOLS: Final = 3
+
+V4_PREPROCESSOR: Final = {**PREPROCESSOR, "lowfreq": 0, "highfreq": 8000}
+
 EXACT_BUFFERS: Final = "exact"
 ROUNDED_BUFFERS: Final = "rounded"
 FEATURE_BUFFERS: Final = (EXACT_BUFFERS, ROUNDED_BUFFERS)
@@ -88,6 +96,7 @@ CONFORMER: Final = {
     "n_heads": 2,
     "conv_kernel_size": 5,
     "conv_norm_type": "layer_norm",
+    "flash_attn": False,
 }
 
 ZAPFORMER: Final = {
@@ -107,6 +116,7 @@ ZAPFORMER: Final = {
     "query_head_dim": "8,8,8",
     "value_head_dim": "8,8,8",
     "window_size": [[-1, -1], [32, 0], [32, 0], [32, 0]],
+    "flash_attn": False,
 }
 
 # GigaAM Multilingual: the default swish activation, convolution in every stack, unequal feed-forward widths and
@@ -115,6 +125,7 @@ MULTILINGUAL_ZAPFORMER: Final = {
     **{key: value for key, value in ZAPFORMER.items() if key != "activation"},
     "conv_params": "5,3,5",
     "feedforward_multiple": "4,3,4",
+    "dropout": 0.05,
 }
 
 LANGUAGE_CONDITIONING: Final = {
@@ -133,16 +144,24 @@ STREAMING: Final = {"contexts": [{"future_context_ms": ms, "left_context": 32} f
 VAD: Final = {
     "model_name": "vad",
     "preprocessor": {key: value for key, value in PREPROCESSOR.items() if key not in ("mel_scale", "mel_norm")},
-    "encoder": {**CONFORMER, "n_layers": 1, "d_model": 16, "conv_kernel_size": 15, "subs_kernel_size": 3},
+    "encoder": {
+        **{key: value for key, value in CONFORMER.items() if key != "flash_attn"},
+        "n_layers": 1,
+        "d_model": 16,
+        "conv_kernel_size": 15,
+        "subs_kernel_size": 3,
+        "pos_emb_max_len": 10000,
+    },
     "head": {"_target_": "gigaam.decoder.CTCHead", "feat_in": 16, "num_classes": 1},
     "vad": {"window_sec": 10.0},
 }
 
 
-def _head(decoder: str, encoder_width: int, style: str, tokenizer: str) -> dict:
+def _head(decoder: str, encoder_width: int, style: str, tokenizer: str, max_symbols: int | None) -> dict:
     """The `head` and `decoding` sections of a reference configuration.
 
     `tokenizer` is `characters` for the character vocabulary of `style`, or a SentencePiece model in `tools/tokenizers`.
+    `max_symbols` limits the symbols a transducer emits per frame; `None` leaves the limit to the reference default.
     """
 
     if tokenizer == CHARACTERS:
@@ -160,6 +179,8 @@ def _head(decoder: str, encoder_width: int, style: str, tokenizer: str) -> dict:
             "decoding": {"_target_": "gigaam.decoding.CTCGreedyDecoding", **words},
         }
 
+    limit = {} if max_symbols is None else {"max_symbols_per_step": max_symbols}
+
     return {
         "head": {
             "_target_": "gigaam.decoder.RNNTHead",
@@ -169,7 +190,7 @@ def _head(decoder: str, encoder_width: int, style: str, tokenizer: str) -> dict:
         "decoding": {
             "_target_": "gigaam.decoding.RNNTGreedyDecoding",
             **words,
-            "max_symbols_per_step": 10,
+            **limit,
         },
     }
 
@@ -197,39 +218,45 @@ class TinyModel:
         """The style of the only head of a Conformer model."""
         return next(iter(self.tokenizers))
 
-    def build(self, seed: int, calibration: list[torch.Tensor]):
-        """The model for a seed, with its output layers calibrated on mono 16 kHz waveforms."""
-        torch.manual_seed(seed)
+    def configuration(self) -> dict:
+        """The reference configuration of the model, with the non-size keys of its catalog counterpart."""
 
         if self.encoder == "conformer":
             style = self.single_head_style
-            cfg = {
+
+            return {
                 "model_name": self.identifier,
                 "preprocessor": PREPROCESSOR,
                 "encoder": CONFORMER,
-                **_head(self.decoder, CONFORMER["d_model"], style, self.tokenizers[style]),
-            }
-            model = GigaAMASR(OmegaConf.create(cfg))
-        else:
-            encoder = MULTILINGUAL_ZAPFORMER if self.encoder == MULTILINGUAL else ZAPFORMER
-            width = int(encoder["encoder_dim"].split(",")[-1])
-            e2e = _head(self.decoder, width, "formatted", self.tokenizers["formatted"])
-            raw = _head(self.decoder, width, "raw", self.tokenizers["raw"])
-            cfg = {
-                "model_name": self.identifier,
-                "preprocessor": PREPROCESSOR,
-                "encoder": encoder,
-                "heads": {"e2e": e2e["head"], "raw": raw["head"]},
-                "decodings": {"e2e": e2e["decoding"], "raw": raw["decoding"]},
-                "streaming": STREAMING,
-                "encoder_autocast_dtype": "float32",
+                **_head(self.decoder, CONFORMER["d_model"], style, self.tokenizers[style], None),
             }
 
-            if self.encoder == MULTILINGUAL:
-                cfg["language_conditioning"] = LANGUAGE_CONDITIONING
+        multilingual = self.encoder == MULTILINGUAL
+        encoder = MULTILINGUAL_ZAPFORMER if multilingual else ZAPFORMER
+        width = int(encoder["encoder_dim"].split(",")[-1])
+        max_symbols = MULTILINGUAL_MAX_SYMBOLS if multilingual else MAX_SYMBOLS
+        e2e = _head(self.decoder, width, "formatted", self.tokenizers["formatted"], max_symbols)
+        raw = _head(self.decoder, width, "raw", self.tokenizers["raw"], max_symbols)
+        cfg = {
+            "model_name": self.identifier,
+            "preprocessor": PREPROCESSOR if multilingual else V4_PREPROCESSOR,
+            "encoder": encoder,
+            "heads": {"e2e": e2e["head"], "raw": raw["head"]},
+            "decodings": {"e2e": e2e["decoding"], "raw": raw["decoding"]},
+            "streaming": STREAMING,
+            "encoder_autocast_dtype": "float32",
+        }
 
-            model = GigaAMDualASR(OmegaConf.create(cfg))
+        if multilingual:
+            cfg["language_conditioning"] = LANGUAGE_CONDITIONING
 
+        return cfg
+
+    def build(self, seed: int, calibration: list[torch.Tensor]):
+        """The model for a seed, with its output layers calibrated on mono 16 kHz waveforms."""
+        torch.manual_seed(seed)
+        cfg = OmegaConf.create(self.configuration())
+        model = GigaAMASR(cfg) if self.encoder == "conformer" else GigaAMDualASR(cfg)
         model.eval()
 
         with torch.no_grad():
@@ -360,7 +387,7 @@ TINY_MODELS: Final = (
         MULTILINGUAL,
         "rnnt",
         {"formatted": "v4_rnnt_e2e_tokenizer.model", "raw": "v4_rnnt_raw_tokenizer.model"},
-        seed=23,
+        seed=52,
     ),
 )
 

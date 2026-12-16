@@ -1,0 +1,593 @@
+{
+  "v3_ctc": {
+    "digests": {
+      "v3_ctc.ckpt": "a20a9b5b8ed929c4a60141753cd3dd1284138879a46fb4a1cef6430ec019a02f"
+    },
+    "counterpart": "tiny-conformer-ctc",
+    "configuration": {
+      "preprocessor": {
+        "_target_": "gigaam.preprocess.FeatureExtractor",
+        "sample_rate": 16000,
+        "features": 64,
+        "win_length": 320,
+        "hop_length": 160,
+        "mel_scale": "htk",
+        "n_fft": 320,
+        "mel_norm": null,
+        "center": false
+      },
+      "encoder": {
+        "_target_": "gigaam.encoder.ConformerEncoder",
+        "feat_in": null,
+        "n_layers": null,
+        "d_model": null,
+        "subsampling": "conv1d",
+        "subs_kernel_size": 5,
+        "subsampling_factor": 4,
+        "ff_expansion_factor": null,
+        "self_attention_model": "rotary",
+        "pos_emb_max_len": 5000,
+        "n_heads": null,
+        "conv_kernel_size": 5,
+        "flash_attn": false,
+        "conv_norm_type": "layer_norm"
+      },
+      "head": {
+        "_target_": "gigaam.decoder.CTCHead",
+        "feat_in": null,
+        "num_classes": null
+      },
+      "decoding": {
+        "_target_": "gigaam.decoding.CTCGreedyDecoding"
+      }
+    }
+  },
+  "v3_rnnt": {
+    "digests": {
+      "v3_rnnt.ckpt": "6b902433bfdc707c0995f3cb94f033bddc16bd5d0a1cf3bf0ff10d6b5e36ed12"
+    },
+    "counterpart": "tiny-conformer-rnnt",
+    "configuration": {
+      "preprocessor": {
+        "_target_": "gigaam.preprocess.FeatureExtractor",
+        "sample_rate": 16000,
+        "features": 64,
+        "win_length": 320,
+        "hop_length": 160,
+        "mel_scale": "htk",
+        "n_fft": 320,
+        "mel_norm": null,
+        "center": false
+      },
+      "encoder": {
+        "_target_": "gigaam.encoder.ConformerEncoder",
+        "feat_in": null,
+        "n_layers": null,
+        "d_model": null,
+        "subsampling_factor": 4,
+        "ff_expansion_factor": null,
+        "self_attention_model": "rotary",
+        "pos_emb_max_len": 5000,
+        "n_heads": null,
+        "conv_kernel_size": 5,
+        "flash_attn": false,
+        "subs_kernel_size": 5,
+        "subsampling": "conv1d",
+        "conv_norm_type": "layer_norm"
+      },
+      "head": {
+        "_target_": "gigaam.decoder.RNNTHead",
+        "decoder": {
+          "pred_hidden": null,
+          "pred_rnn_layers": null,
+          "num_classes": null
+        },
+        "joint": {
+          "enc_hidden": null,
+          "pred_hidden": null,
+          "joint_hidden": null,
+          "num_classes": null
+        }
+      },
+      "decoding": {
+        "_target_": "gigaam.decoding.RNNTGreedyDecoding"
+      }
+    }
+  },
+  "v3_e2e_ctc": {
+    "digests": {
+      "v3_e2e_ctc.ckpt": "73e27ec8f904e486ab063d5bb7c6ab701838b7e5a967ee79b71ccc5aefde146f",
+      "v3_e2e_ctc_tokenizer.model": "0b9a1960898fbfdf5424ab852ea17445eb3da960fba23e977ff100eb0054fbc8"
+    },
+    "counterpart": "tiny-conformer-ctc",
+    "configuration": {
+      "preprocessor": {
+        "_target_": "gigaam.preprocess.FeatureExtractor",
+        "sample_rate": 16000,
+        "features": 64,
+        "win_length": 320,
+        "hop_length": 160,
+        "mel_scale": "htk",
+        "n_fft": 320,
+        "mel_norm": null,
+        "center": false
+      },
+      "encoder": {
+        "_target_": "gigaam.encoder.ConformerEncoder",
+        "feat_in": null,
+        "n_layers": null,
+        "d_model": null,
+        "subsampling": "conv1d",
+        "subs_kernel_size": 5,
+        "subsampling_factor": 4,
+        "ff_expansion_factor": null,
+        "self_attention_model": "rotary",
+        "pos_emb_max_len": 5000,
+        "n_heads": null,
+        "conv_kernel_size": 5,
+        "flash_attn": false,
+        "conv_norm_type": "layer_norm"
+      },
+      "head": {
+        "_target_": "gigaam.decoder.CTCHead",
+        "feat_in": null,
+        "num_classes": null
+      },
+      "decoding": {
+        "_target_": "gigaam.decoding.CTCGreedyDecoding"
+      }
+    }
+  },
+  "v3_e2e_rnnt": {
+    "digests": {
+      "v3_e2e_rnnt.ckpt": "f60c62fe45902d967000770a12f260de7c5ac4d4b8e5e852f1df8c548e3958b5",
+      "v3_e2e_rnnt_tokenizer.model": "828c12c991019eef952a960661f25a92d6ad279591e2ea466b4aeddf1d20a18a"
+    },
+    "counterpart": "tiny-conformer-rnnt",
+    "configuration": {
+      "preprocessor": {
+        "_target_": "gigaam.preprocess.FeatureExtractor",
+        "sample_rate": 16000,
+        "features": 64,
+        "win_length": 320,
+        "hop_length": 160,
+        "mel_scale": "htk",
+        "n_fft": 320,
+        "mel_norm": null,
+        "center": false
+      },
+      "encoder": {
+        "_target_": "gigaam.encoder.ConformerEncoder",
+        "feat_in": null,
+        "n_layers": null,
+        "d_model": null,
+        "subsampling_factor": 4,
+        "ff_expansion_factor": null,
+        "self_attention_model": "rotary",
+        "pos_emb_max_len": 5000,
+        "n_heads": null,
+        "conv_kernel_size": 5,
+        "flash_attn": false,
+        "subs_kernel_size": 5,
+        "subsampling": "conv1d",
+        "conv_norm_type": "layer_norm"
+      },
+      "head": {
+        "_target_": "gigaam.decoder.RNNTHead",
+        "decoder": {
+          "pred_hidden": null,
+          "pred_rnn_layers": null,
+          "num_classes": null
+        },
+        "joint": {
+          "enc_hidden": null,
+          "pred_hidden": null,
+          "joint_hidden": null,
+          "num_classes": null
+        }
+      },
+      "decoding": {
+        "_target_": "gigaam.decoding.RNNTGreedyDecoding"
+      }
+    }
+  },
+  "v4_ctc": {
+    "digests": {
+      "v4_ctc.ckpt": "ba841f31bfbaaadb0bf6501549e6875d5881b77285ba68e1479b381e74d32ba3"
+    },
+    "counterpart": "tiny-zapformer-ctc",
+    "configuration": {
+      "encoder_autocast_dtype": "float32",
+      "preprocessor": {
+        "_target_": "gigaam.preprocess.FeatureExtractor",
+        "sample_rate": 16000,
+        "features": 64,
+        "win_length": 320,
+        "hop_length": 160,
+        "n_fft": 320,
+        "mel_scale": "htk",
+        "mel_norm": null,
+        "center": false,
+        "lowfreq": 0,
+        "highfreq": 8000
+      },
+      "encoder": {
+        "in_channels": 64,
+        "frontend_channels": null,
+        "downsampling_factor": "1,2,1",
+        "encoder_dim": null,
+        "num_encoder_layers": null,
+        "query_head_dim": null,
+        "value_head_dim": null,
+        "num_heads": null,
+        "feedforward_multiple": null,
+        "conv_params": "5,0,5",
+        "activation": "SiLU",
+        "causal_frontend": true,
+        "chunk_size": [
+          -1,
+          4,
+          8,
+          16
+        ],
+        "window_size": [
+          [
+            -1,
+            -1
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            32,
+            0
+          ]
+        ],
+        "_target_": "gigaam.encoder.ZapformerEncoder",
+        "dual_mode": true,
+        "flash_attn": false
+      },
+      "heads": {
+        "raw": {
+          "_target_": "gigaam.decoder.CTCHead",
+          "feat_in": null,
+          "num_classes": null
+        },
+        "e2e": {
+          "_target_": "gigaam.decoder.CTCHead",
+          "feat_in": null,
+          "num_classes": null
+        }
+      },
+      "decodings": {
+        "raw": {
+          "_target_": "gigaam.decoding.CTCGreedyDecoding"
+        },
+        "e2e": {
+          "_target_": "gigaam.decoding.CTCGreedyDecoding"
+        }
+      },
+      "streaming": {
+        "contexts": [
+          {
+            "future_context_ms": 160,
+            "left_context": 32
+          },
+          {
+            "future_context_ms": 320,
+            "left_context": 32
+          },
+          {
+            "future_context_ms": 640,
+            "left_context": 32
+          }
+        ]
+      }
+    }
+  },
+  "v4_rnnt": {
+    "digests": {
+      "v4_rnnt.ckpt": "3b44d3f09af3619e5a36efa86debc2807158e077457d41f683b9155ca7bd5f19",
+      "v4_rnnt_e2e_tokenizer.model": "f547bcb38e071694ef1ddb25d9d40c86b4ab88cd0b16ab9fd52f27dd52c48e39",
+      "v4_rnnt_raw_tokenizer.model": "dcbe2598d1b374065091832970593a06065d498a43fbb1787de73e180d0556bc"
+    },
+    "counterpart": "tiny-zapformer-rnnt",
+    "configuration": {
+      "encoder_autocast_dtype": "float32",
+      "preprocessor": {
+        "_target_": "gigaam.preprocess.FeatureExtractor",
+        "sample_rate": 16000,
+        "features": 64,
+        "win_length": 320,
+        "hop_length": 160,
+        "n_fft": 320,
+        "mel_scale": "htk",
+        "mel_norm": null,
+        "center": false,
+        "lowfreq": 0,
+        "highfreq": 8000
+      },
+      "encoder": {
+        "in_channels": 64,
+        "frontend_channels": null,
+        "downsampling_factor": "1,2,1",
+        "encoder_dim": null,
+        "num_encoder_layers": null,
+        "query_head_dim": null,
+        "value_head_dim": null,
+        "num_heads": null,
+        "feedforward_multiple": null,
+        "conv_params": "5,0,5",
+        "activation": "SiLU",
+        "causal_frontend": true,
+        "chunk_size": [
+          -1,
+          4,
+          8,
+          16
+        ],
+        "window_size": [
+          [
+            -1,
+            -1
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            32,
+            0
+          ]
+        ],
+        "_target_": "gigaam.encoder.ZapformerEncoder",
+        "dual_mode": true,
+        "flash_attn": false
+      },
+      "heads": {
+        "raw": {
+          "_target_": "gigaam.decoder.RNNTHead",
+          "decoder": {
+            "pred_hidden": null,
+            "num_classes": null,
+            "pred_rnn_layers": null
+          },
+          "joint": {
+            "enc_hidden": null,
+            "pred_hidden": null,
+            "joint_hidden": null,
+            "num_classes": null
+          }
+        },
+        "e2e": {
+          "_target_": "gigaam.decoder.RNNTHead",
+          "decoder": {
+            "pred_hidden": null,
+            "num_classes": null,
+            "pred_rnn_layers": null
+          },
+          "joint": {
+            "enc_hidden": null,
+            "pred_hidden": null,
+            "joint_hidden": null,
+            "num_classes": null
+          }
+        }
+      },
+      "decodings": {
+        "raw": {
+          "_target_": "gigaam.decoding.RNNTGreedyDecoding",
+          "max_symbols_per_step": 10
+        },
+        "e2e": {
+          "_target_": "gigaam.decoding.RNNTGreedyDecoding",
+          "max_symbols_per_step": 10
+        }
+      },
+      "streaming": {
+        "contexts": [
+          {
+            "future_context_ms": 160,
+            "left_context": 32
+          },
+          {
+            "future_context_ms": 320,
+            "left_context": 32
+          },
+          {
+            "future_context_ms": 640,
+            "left_context": 32
+          }
+        ]
+      }
+    }
+  },
+  "multilingual_v2_rnnt": {
+    "digests": {
+      "multilingual_v2_rnnt.ckpt": "dc962fb3c9f975bf3add59820a516256aa6f8dac29d4d2274120f6b2df360464",
+      "multilingual_v2_rnnt_e2e_tokenizer.model": "3b049685e51a893350452f31613b47f4bd7640857f53facdf32266de82df3c0a",
+      "multilingual_v2_rnnt_raw_tokenizer.model": "c51fe228b747218891e3facdaeda12957065f4238452c377f38f76d3c2d4c423"
+    },
+    "counterpart": "tiny-multilingual-rnnt",
+    "configuration": {
+      "encoder_autocast_dtype": "float32",
+      "preprocessor": {
+        "_target_": "gigaam.preprocess.FeatureExtractor",
+        "sample_rate": 16000,
+        "features": 64,
+        "win_length": 320,
+        "hop_length": 160,
+        "mel_scale": "htk",
+        "n_fft": 320,
+        "mel_norm": null,
+        "center": false
+      },
+      "encoder": {
+        "in_channels": 64,
+        "frontend_channels": null,
+        "downsampling_factor": "1,2,1",
+        "encoder_dim": null,
+        "num_encoder_layers": null,
+        "query_head_dim": null,
+        "value_head_dim": null,
+        "num_heads": null,
+        "feedforward_multiple": null,
+        "conv_params": "5,3,5",
+        "causal_frontend": true,
+        "dropout": 0.05,
+        "chunk_size": [
+          -1,
+          4,
+          8,
+          16
+        ],
+        "window_size": [
+          [
+            -1,
+            -1
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            32,
+            0
+          ],
+          [
+            32,
+            0
+          ]
+        ],
+        "_target_": "gigaam.encoder.ZapformerEncoder",
+        "dual_mode": true,
+        "flash_attn": false
+      },
+      "heads": {
+        "raw": {
+          "_target_": "gigaam.decoder.RNNTHead",
+          "decoder": {
+            "pred_hidden": null,
+            "num_classes": null,
+            "pred_rnn_layers": null
+          },
+          "joint": {
+            "enc_hidden": null,
+            "pred_hidden": null,
+            "joint_hidden": null,
+            "num_classes": null
+          }
+        },
+        "e2e": {
+          "_target_": "gigaam.decoder.RNNTHead",
+          "decoder": {
+            "pred_hidden": null,
+            "num_classes": null,
+            "pred_rnn_layers": null
+          },
+          "joint": {
+            "enc_hidden": null,
+            "pred_hidden": null,
+            "joint_hidden": null,
+            "num_classes": null
+          }
+        }
+      },
+      "decodings": {
+        "raw": {
+          "_target_": "gigaam.decoding.RNNTGreedyDecoding",
+          "max_symbols_per_step": 3
+        },
+        "e2e": {
+          "_target_": "gigaam.decoding.RNNTGreedyDecoding",
+          "max_symbols_per_step": 3
+        }
+      },
+      "streaming": {
+        "contexts": [
+          {
+            "future_context_ms": 160,
+            "left_context": 32
+          },
+          {
+            "future_context_ms": 320,
+            "left_context": 32
+          },
+          {
+            "future_context_ms": 640,
+            "left_context": 32
+          }
+        ]
+      },
+      "language_conditioning": {
+        "num_slots": null,
+        "unknown_policy": "raise",
+        "embedding_dim": null,
+        "init": "normal",
+        "default_tag": null,
+        "late_fusion": {
+          "enabled": true,
+          "fusion": "mlp",
+          "hidden": null,
+          "activation": "relu",
+          "dropout": 0.0
+        },
+        "film": {
+          "enabled": true,
+          "placement": "every_n",
+          "every_n": null,
+          "layers": null
+        }
+      }
+    }
+  },
+  "vad": {
+    "digests": {
+      "vad.ckpt": "b0673c0184bc30c4839e6e878d1a9d70c86fa538a29e55b24c382ddcb9afb2bf"
+    },
+    "counterpart": "tiny-vad",
+    "configuration": {
+      "preprocessor": {
+        "_target_": "gigaam.preprocess.FeatureExtractor",
+        "sample_rate": 16000,
+        "features": 64,
+        "win_length": 320,
+        "hop_length": 160,
+        "n_fft": 320,
+        "center": false
+      },
+      "encoder": {
+        "_target_": "gigaam.encoder.ConformerEncoder",
+        "feat_in": null,
+        "subsampling_factor": 4,
+        "n_layers": null,
+        "d_model": null,
+        "n_heads": null,
+        "ff_expansion_factor": null,
+        "conv_kernel_size": 15,
+        "conv_norm_type": "layer_norm",
+        "subsampling": "conv1d",
+        "subs_kernel_size": 3,
+        "self_attention_model": "rotary",
+        "pos_emb_max_len": 10000
+      },
+      "head": {
+        "_target_": "gigaam.decoder.CTCHead",
+        "feat_in": null,
+        "num_classes": null
+      },
+      "vad": {
+        "window_sec": 10.0
+      }
+    }
+  }
+}
