@@ -6,6 +6,7 @@ uv run gigaam-fixtures clips    # cut the LibriVox excerpts into Fixtures/audio
 uv run gigaam-fixtures seeds    # search the seed of every tiny model, to pin in tiny.py
 uv run gigaam-fixtures tiny     # everything else, from the fetched clips and the pinned seeds
 uv run gigaam-fixtures compare --output DIR    # check that the fetched fixtures decode like those in DIR
+uv run gigaam-fixtures configurations    # snapshot the reference configurations for the tool tests
 """
 
 import argparse
@@ -25,6 +26,7 @@ from gigaam.vad_utils import segment_audio_file
 from safetensors.numpy import load_file, save_file
 
 from .clips import SAMPLE_RATE, SPEECH_CLIPS, read_wav, synthetic_clips
+from .configurations import ReferenceConfigurations
 from .layout import STYLE_BY_HEAD, WEIGHTS_NAME, ConvertedModel, load_mlx_weights
 from .tiny import (
     FEATURE_BUFFERS,
@@ -569,7 +571,7 @@ def _read_json(path: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["clips", "seeds", "tiny", "compare"])
+    parser.add_argument("command", choices=["clips", "seeds", "tiny", "compare", "configurations"])
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     arguments = parser.parse_args()
     if arguments.command == "clips":
@@ -589,5 +591,7 @@ def main() -> None:
         print("\n".join(comparison.report))
         print("\n".join(comparison.differences) or "The committed fixtures match the generated ones.")
         raise SystemExit(1 if comparison.differences else 0)
+    elif arguments.command == "configurations":
+        ReferenceConfigurations().write()
     else:
         FixtureWriter(arguments.output).write_all()
