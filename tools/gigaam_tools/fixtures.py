@@ -20,7 +20,7 @@ import numpy as np
 import soundfile
 import torch
 from gigaam.preprocess import load_audio
-from gigaam.streaming import GigaAMStreaming
+from gigaam.streaming import DecoderStreamState, GigaAMStreaming, decode_frames
 from gigaam.timestamps_utils import compute_frame_shift, frames_to_words
 from gigaam.vad_utils import segment_audio_file
 from safetensors.numpy import load_file, save_file
@@ -236,14 +236,18 @@ class FixtureWriter:
         return tensors, {"recordings": recordings}
 
     def capture_streaming(self, model, recorder: DecisionRecorder) -> tuple[dict[str, np.ndarray], dict]:
+        """Streams the streaming clip at every lookahead and records the frames and decisions of every head."""
         samples = torch.from_numpy(self.clips[STREAMING_CLIP])
         tensors = {}
         results = {}
         for context in model.cfg.streaming.contexts:
             lookahead = int(context.future_context_ms)
             stream = GigaAMStreaming(model, future_context_ms=lookahead, word_timestamps=True)
+            frames = StreamedFrames(model)
             packets = [stream.transcribe_partial(packet) for packet in samples.split(STREAMING_PACKET_SAMPLES)]
             packets.append(stream.flush())
+            tensors[f"streaming.{lookahead}.encoded"] = frames.take()
+
             for name in model.heads:
                 tensors |= _decisions(f"streaming.{lookahead}.{STYLE_BY_HEAD[name]}", recorder.take(model.heads[name]))
             results[str(lookahead)] = {
@@ -262,6 +266,28 @@ class FixtureWriter:
                 },
             }
         return tensors, results
+
+
+class StreamedFrames:
+    """The frames a stream passes to its heads, as `[width, frames]` like offline encoder outputs.
+
+    The frames come from the language fusion when the model has one, since it follows the encoder in a stream.
+    """
+
+    def __init__(self, model) -> None:
+        fusion = getattr(model, "language_fusion", None)
+        self.from_fusion = fusion is not None
+        self.chunks: list[torch.Tensor] = []
+        self.handle = (fusion if self.from_fusion else model.encoder).register_forward_hook(self._record)
+
+    def take(self) -> np.ndarray:
+        """The recorded frames, after which recording stops."""
+        self.handle.remove()
+
+        return torch.cat(self.chunks, dim=-1)[0].float().numpy()
+
+    def _record(self, module, inputs, output) -> None:
+        self.chunks.append(output if self.from_fusion else output[0])
 
 
 def _heads(model, single_head_style: str) -> list[tuple[str, object, object]]:
@@ -476,8 +502,9 @@ class FixtureComparison:
         """Runs the reference on the committed weights of a tiny model and compares its decisions with the recorded.
 
         The heads run on the committed encoder outputs, as in the Swift tests, and their decision logits must stay
-        within the budget. From audio the logits drift more, through the log-mel rounding in quiet bands; that drift
-        is only reported, since the Swift tests compare decoded results from audio.
+        within the budget; streamed frames are decoded chunk by chunk, as a stream decodes them. From audio the
+        logits drift more, through the log-mel rounding in quiet bands; that drift is only reported, since the Swift
+        tests compare decoded results from audio.
         """
         directory = self.committed / "tiny" / spec.identifier
         expected = _read_json(directory / "expected.json")
@@ -499,6 +526,18 @@ class FixtureComparison:
                     decoding.decode(head, encoded, length)
                     from_encoded |= _decisions(f"{prefix}{clip}.{style}", recorder.take(head))
 
+        for lookahead in expected.get("streaming", {}):
+            encoded = torch.from_numpy(committed[f"streaming.{lookahead}.encoded"])[None]
+            chunk = round(int(lookahead) / model.encoder.frame_shift_ms)
+
+            for style, head, decoding in _heads(model, spec.single_head_style):
+                state = DecoderStreamState()
+
+                for start in range(0, encoded.shape[-1], chunk):
+                    decode_frames(head, decoding, encoded[..., start : start + chunk], state)
+
+                from_encoded |= _decisions(f"streaming.{lookahead}.{style}", recorder.take(head))
+
         recorder.close()
 
         budget = LOGIT_DRIFT_SHARE * min(DECISION_TOLERANCE_CAP, expected["decision_margin"] / 2)
@@ -512,7 +551,14 @@ class FixtureComparison:
                 drift = max(drift, _shared_class_drift(from_encoded, committed, name.removesuffix(".classes")))
         audio_drift = 0.0
         for name in sorted(from_audio):
-            if name.endswith(".classes") and from_audio[name].shape == committed[name].shape and committed[name].size:
+            if not name.endswith(".classes") or not committed[name].size:
+                continue
+            if from_audio[name].shape != committed[name].shape:
+                self.report.append(
+                    f"{spec.identifier} {name}: {from_audio[name].shape} decisions from audio, "
+                    f"{committed[name].shape} committed"
+                )
+            else:
                 audio_drift = max(
                     audio_drift, _shared_class_drift(from_audio, committed, name.removesuffix(".classes"))
                 )

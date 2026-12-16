@@ -5,8 +5,9 @@ import Testing
 
 /// Streaming recognition of the tiny Zapformer models against the reference `GigaAMStreaming`.
 ///
-/// Decision logits are compared from the reference features, as log-mel features computed from audio move them by
-/// more than the decision tolerance; from audio, tokens, their frames and the published words must match.
+/// Streamed encoder frames and decision logits are compared from the reference features, as log-mel features computed
+/// from audio move them by more than the decision tolerance; from audio, tokens, their frames and the published words
+/// must match.
 @Suite(.serialized)
 struct StreamingTests {
     @Test(arguments: TinyModel.zapformers)
@@ -67,6 +68,12 @@ struct StreamingTests {
             let window = try #require(configuration.attentionWindows[chunk])
             var state = encoder.makeStreamState(chunk: chunk, window: window, leftContext: context.leftContext)
             let encoded = encoder.stream(input, state: &state, final: true)
+            expectClose(
+                encoded.transposed(),
+                try model.expected("streaming.\(lookahead).encoded"),
+                within: .encoderOutput,
+                "\(name) \(lookahead) ms frames",
+            )
             for configuration in model.manifest.heads {
                 let head = try RecognitionHead(configuration, encoderWidth: encoder.width, weights: model.weights)
                 let style = configuration.style == .formatted ? "formatted" : "raw"

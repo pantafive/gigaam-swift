@@ -185,6 +185,23 @@ def test_compare_measures_drift_against_the_committed_logits(tmp_path):
     assert float(drift) == pytest.approx(margin, rel=1e-2)
 
 
+def test_compare_measures_streaming_drift_on_the_committed_frames(tmp_path):
+    shutil.copytree(DEFAULT_OUTPUT, tmp_path, dirs_exist_ok=True)
+    spec = next(spec for spec in TINY_MODELS if spec.encoder == "zapformer")
+    directory = tmp_path / "tiny" / spec.identifier
+    margin = json.loads((directory / "expected.json").read_text(encoding="utf-8"))["decision_margin"]
+    arrays = load_file(str(directory / "expected.safetensors"))
+    name = next(name for name in arrays if name.startswith("streaming.") and name.endswith(".logits"))
+    arrays[name] = arrays[name] + margin
+    save_file(arrays, str(directory / "expected.safetensors"))
+
+    comparison = FixtureComparison(tmp_path, tmp_path)
+    comparison.run()
+
+    [difference] = comparison.differences
+    assert difference.startswith(f"{spec.identifier}: logits drift")
+
+
 def test_compare_ignores_lower_classes_that_swap_ranks(tmp_path):
     shutil.copytree(DEFAULT_OUTPUT, tmp_path, dirs_exist_ok=True)
     path = tmp_path / "tiny" / TINY_MODELS[0].identifier / "expected.safetensors"
