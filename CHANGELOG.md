@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- No change to the library. The test models now copy every option of the published configurations except their
+  sizes, so the tests run Multilingual's limit of three symbols per frame and the VAD's rotary base, and the
+  streaming tests compare the encoder output of every stream with the reference.
+
 ## 0.4.0
 
 - `Transcriber(model:store:language:)` and `Transcriber(contentsOf:language:)` take a language hint for GigaAM
